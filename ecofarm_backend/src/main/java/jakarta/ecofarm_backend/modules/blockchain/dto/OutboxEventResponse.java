@@ -16,11 +16,10 @@ public class OutboxEventResponse {
     private Long createdAt;
     private Long updatedAt;
     private String batchIdHash;
-    private int seq;
-    private String eventData;
-    private String status;
-    private int attempts;
-    private Long nextAttemptAt;
-    private Long eventId;
+    private Integer seq;
     private String targetChain;
+    private String payload;
+    private String status;
+    private Long processedAt;
+    private Integer retryCount;
 }

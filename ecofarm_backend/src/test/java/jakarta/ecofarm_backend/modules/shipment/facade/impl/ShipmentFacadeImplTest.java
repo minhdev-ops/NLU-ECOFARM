@@ -5,6 +5,7 @@ import jakarta.ecofarm_backend.common.enums.BatchStatus;
 import jakarta.ecofarm_backend.common.enums.ErrorCode;
 import jakarta.ecofarm_backend.common.enums.ShipmentStatus;
 import jakarta.ecofarm_backend.common.exception.ConflictException;
+import jakarta.ecofarm_backend.common.exception.EntityNotFoundException;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Batch;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Shipment;
 import jakarta.ecofarm_backend.infrastructure.service.AuditLogService;
@@ -14,6 +15,7 @@ import jakarta.ecofarm_backend.infrastructure.service.UserService;
 import jakarta.ecofarm_backend.modules.shipment.dto.CreateShipmentRequest;
 import jakarta.ecofarm_backend.modules.shipment.dto.ShipmentCriteria;
 import jakarta.ecofarm_backend.modules.shipment.dto.ShipmentResponse;
+import jakarta.ecofarm_backend.modules.shipment.dto.UpdateShipmentRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -23,6 +25,7 @@ import java.util.Optional;
 import static jakarta.ecofarm_backend.support.TestDoubles.inject;
 import static jakarta.ecofarm_backend.support.TestDoubles.proxy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class ShipmentFacadeImplTest {
@@ -38,7 +41,8 @@ class ShipmentFacadeImplTest {
                 .id(5L)
                 .batch(batch)
                 .destination("BigC")
-                .vehiclePlate("51B-12345")
+                .carrier("EcoLogistics")
+                .trackingNumber("TRK-001")
                 .status(ShipmentStatus.PENDING)
                 .build();
 
@@ -64,7 +68,7 @@ class ShipmentFacadeImplTest {
         batch.applyStatus(BatchStatus.DRAFT);
 
         ConflictException ex = assertThrows(ConflictException.class, () -> facade.createShipment(
-                new CreateShipmentRequest(10L, "Cho", "51B-1", null), ActorContext.empty()));
+                new CreateShipmentRequest(10L, "Cho", "EcoLogistics", "TRK-01", null), ActorContext.empty()));
 
         assertEquals(ErrorCode.BATCH_NOT_SHIPPABLE.getCode(), ex.getCode());
     }
@@ -73,8 +77,8 @@ class ShipmentFacadeImplTest {
     void createRejectsUnknownBatch() {
         inject(facade, "batchService", proxy(BatchService.class, (p, m, a) -> null));
 
-        assertThrows(jakarta.ecofarm_backend.common.exception.EntityNotFoundException.class,
-                () -> facade.createShipment(new CreateShipmentRequest(99L, "Cho", "51B-1", null), ActorContext.empty()));
+        assertThrows(EntityNotFoundException.class,
+                () -> facade.createShipment(new CreateShipmentRequest(99L, "Cho", "EcoLogistics", "TRK-01", null), ActorContext.empty()));
     }
 
     @Test
@@ -84,7 +88,7 @@ class ShipmentFacadeImplTest {
         assertEquals(ShipmentStatus.SHIPPED, response.getStatus());
         assertEquals(BatchStatus.SHIPPED, batch.getStatus());
         assertEquals(ShipmentStatus.SHIPPED, shipment.getStatus());
-        assertEquals(true, shipment.getShippedAt() != null);
+        assertNotNull(shipment.getShippedAt());
     }
 
     @Test
@@ -129,8 +133,7 @@ class ShipmentFacadeImplTest {
         shipment.applyStatus(ShipmentStatus.SHIPPED);
 
         ConflictException ex = assertThrows(ConflictException.class, () -> facade.updateShipment(
-                5L, new jakarta.ecofarm_backend.modules.shipment.dto.UpdateShipmentRequest(
-                        "New place", "51B-99999", null, 0L), ActorContext.empty()));
+                5L, new UpdateShipmentRequest("New place", "EcoLogistics", "TRK-99", null, 0L), ActorContext.empty()));
 
         assertEquals(ErrorCode.SHIPMENT_STATUS_INVALID.getCode(), ex.getCode());
     }

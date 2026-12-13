@@ -15,12 +15,13 @@ public class ShipmentResponse {
     private Long batchId;
     private String batchCode;
     private String greenhouseName;
-    private String destination;
-    private String vehiclePlate;
-    private Long shippedAt;
-    private Long receivedAt;
     private ShipmentStatus status;
-    private String note;
+    private String destination;
+    private Long shippedAt;
+    private Long deliveredAt;
+    private String carrier;
+    private String trackingNumber;
+    private String notes;
     private Long createdAt;
     private Long updatedAt;
     private Long version;

@@ -15,7 +15,11 @@ public interface MerkleBatchingService {
             List<List<String>> proofs
     ) {}
 
-    BatchResult buildBatch(List<CultivationEvent> pendingEvents, Long saltEnc);
+    BatchResult buildBatch(List<CultivationEvent> pendingEvents, String salt);
+
+    default BatchResult buildBatch(List<CultivationEvent> pendingEvents, Long saltEnc) {
+        return buildBatch(pendingEvents, saltEnc != null ? String.valueOf(saltEnc) : "0");
+    }
 
     List<String> buildProof(int leafIndex, List<String> leafHashes);
 }

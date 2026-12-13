@@ -4,7 +4,7 @@ import { useRoute } from 'vue-router'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SoftBadge from '@/components/common/SoftBadge.vue'
 import { batchService } from '@/api/services/batch.service'
-import { anchorStatusLabel, STATUS_META, type Batch } from '@/api/types/batch'
+import { anchorStatusLabel, formatDate, STATUS_META, type Batch } from '@/api/types/batch'
 import { useUserStore } from '@/stores'
 import {
   useAnchorStatusQuery,
@@ -69,7 +69,7 @@ const loadBatches = async () => {
       const first = batchList.value[0];
       if (first) {
         batchId.value = first.id;
-        if (first.status === 'ACTIVE') currentStep.value = 3;
+        if (first.status === 'ACTIVE' || first.status === 'SHIPPED') currentStep.value = 3;
       }
     }
   } catch (err) {
@@ -84,7 +84,7 @@ const selectBatch = (id: number) => {
   batchId.value = id
   // Lô đã chốt dữ liệu thì mở thẳng bước in tem; còn lại bắt đầu từ bước kiểm tra.
   const status = batchList.value.find((b) => b.id === id)?.status
-  currentStep.value = status === 'ACTIVE' ? 3 : 1
+  currentStep.value = status === 'ACTIVE' || status === 'SHIPPED' ? 3 : 1
 }
 
 onMounted(loadBatches)
@@ -175,12 +175,14 @@ const phiText = computed(() =>
     : 'chưa có số liệu thời gian cách ly',
 )
 const harvestDate = computed(
-  () => publicTraceData.value?.batch?.harvestDate || selectedBatch.value?.harvestDate || '—',
+  () =>
+    publicTraceData.value?.batch?.harvestDate ||
+    (selectedBatch.value?.actualHarvestDate ? formatDate(selectedBatch.value.actualHarvestDate) : '—'),
 )
 
 // Current batch status from real backend
 const currentStatus = computed(() => {
-  return anchorStatusData.value?.batchStatus || selectedBatch.value?.status || 'QC_PASSED'
+  return anchorStatusData.value?.batchStatus || selectedBatch.value?.status || 'HARVESTED'
 })
 
 /**
@@ -203,21 +205,21 @@ const statusText = (value: string): string => {
  */
 const activationBlockReason = computed<string | null>(() => {
   const status = currentStatus.value
-  if (status === 'ACTIVE') {
+  if (status === 'ACTIVE' || status === 'SHIPPED') {
     return 'Lô đã được kích hoạt và neo blockchain xong. Chuyển sang Bước 3 để in tem QR.'
   }
   if (status === 'ANCHORING') {
     return 'Lô đang trong quá trình neo blockchain. Chờ đủ số xác nhận để lô chuyển ACTIVE rồi in tem.'
   }
   if (status === 'ANCHOR_FAILED') return null
-  if (status !== 'QC_PASSED' && status !== 'HARVESTED') {
-    return `Lô đang ở trạng thái ${statusText(status)}. Cần đạt kiểm định trước khi kích hoạt.`
+  if (status !== 'HARVESTED') {
+    return `Lô đang ở trạng thái ${statusText(status)}. Cần hoàn thành kiểm định và thu hoạch trước khi kích hoạt.`
   }
   if (!selectedBatch.value) {
     return 'Không tải được dữ liệu lô. Vui lòng tải lại trang.'
   }
-  if (!selectedBatch.value.harvestDate) {
-    return 'Lô đã đạt QC nhưng CHƯA ghi nhận thu hoạch (không có harvest_date).'
+  if (!selectedBatch.value.actualHarvestDate) {
+    return 'Lô CHƯA ghi nhận ngày thu hoạch thực tế (actualHarvestDate).'
   }
   return null
 })
@@ -225,8 +227,13 @@ const activationBlockReason = computed<string | null>(() => {
 /** Gợi ý trạng thái sẵn sàng ngay trong dropdown để khỏi chọn từng lô. */
 /** Lô đã chốt dữ liệu: hiển thị thông báo trung tính thay vì cảnh báo. */
 const isAlreadyAnchored = computed(
-  () => currentStatus.value === 'ACTIVE' || currentStatus.value === 'ANCHORING',
+  () =>
+    currentStatus.value === 'ACTIVE' ||
+    currentStatus.value === 'ANCHORING' ||
+    currentStatus.value === 'SHIPPED',
 )
+
+const signerDisplayName = computed(() => userStore.user?.fullName || userStore.user?.email || 'Người thực hiện')
 
 /**
  * Số quả của lô = số tem QR đã phát hành (mỗi tem một trái).
@@ -236,6 +243,12 @@ const isAlreadyAnchored = computed(
  * bảng Lô đã xuất cùng lô đó ghi 12.
  */
 const { data: qrCodes } = useQrCodesQuery(batchId, () => isAlreadyAnchored.value)
+
+const needsReprint = computed(
+  () =>
+    (qrCodes.value ?? []).length > 0 &&
+    (qrCodes.value ?? []).every((q) => q.status === 'PRINTED'),
+)
 
 const unitCount = computed(() => qrCodes.value?.length ?? 0)
 
@@ -248,16 +261,17 @@ const unitCountText = computed(() =>
 /** Lô QC xong nhưng thiếu thu hoạch: dẫn thẳng sang trang ghi nhận. */
 const canGoHarvest = computed(
   () =>
-    (currentStatus.value === 'QC_PASSED' || currentStatus.value === 'HARVESTED') &&
+    (currentStatus.value === 'SAMPLE_TESTING' ||
+      (currentStatus.value === 'HARVESTED' && !selectedBatch.value?.actualHarvestDate)) &&
     Boolean(activationBlockReason.value),
 )
 
 // URL tem QR do backend ký sẵn: /t/{code 24 ký tự}?p=...&s=...
 // Web tuyệt đối không tự ghép /t/{batchCode} vì app Flutter sẽ từ chối.
-// Xem trước tem chỉ cần lô đã chốt dữ liệu (ACTIVE hoặc đang neo ANCHORING).
+// Xem trước tem chỉ cần lô đã chốt dữ liệu (ACTIVE, SHIPPED hoặc đang neo ANCHORING).
 const { data: qrLabel, isLoading: isQrLabelLoading, error: qrLabelError } = useQrLabelQuery(
   batchId,
-  () => currentStatus.value === 'ACTIVE' || currentStatus.value === 'ANCHORING',
+  () => isAlreadyAnchored.value,
 )
 const batchTraceUrl = computed(() => qrLabel.value?.traceUrl || '')
 const qrLabelErrorText = computed(() =>
@@ -270,15 +284,31 @@ const anchorChainLabel = computed(() =>
 
 // Real Merkle Root & Polygon Blockchain data from API
 const merkleRoot = computed(() => {
-  return anchorStatusData.value?.snapshot?.merkleRoot || proofBundleData.value?.merkleRoot || ''
+  return (
+    anchorStatusData.value?.snapshot?.rootHash ||
+    anchorStatusData.value?.snapshot?.merkleRoot ||
+    proofBundleData.value?.merkleRoot ||
+    ''
+  )
 })
 
 const leafCount = computed(() => {
-  return anchorStatusData.value?.snapshot?.leafCount ?? proofBundleData.value?.leaves?.length ?? 142
+  return (
+    anchorStatusData.value?.snapshot?.eventCount ??
+    anchorStatusData.value?.snapshot?.leafCount ??
+    proofBundleData.value?.leaves?.length ??
+    0
+  )
 })
 
 const polygonTxHash = computed(() => {
-  return anchorStatusData.value?.publicChain?.txHash || proofBundleData.value?.anchor?.txHash || ''
+  return (
+    anchorStatusData.value?.publicChain?.blockchainTxHash ||
+    anchorStatusData.value?.publicChain?.txHash ||
+    proofBundleData.value?.anchor?.blockchainTxHash ||
+    proofBundleData.value?.anchor?.txHash ||
+    ''
+  )
 })
 
 const polygonStatus = computed(() => {
@@ -296,7 +326,9 @@ const polygonBlock = computed(() => {
  * ACTIVE trên Besu (private) vẫn trả 404. Trước đây trang kích hoạt bắn 4 request
  * 404 mỗi lần mở vì gọi trước khi biết điều này.
  */
-const hasPublicTrace = computed(() => Boolean(polygonTxHash.value))
+const hasPublicTrace = computed(() =>
+  Boolean(polygonTxHash.value || anchorStatusData.value?.privateChain?.txHash || isAlreadyAnchored.value),
+)
 
 const {
   data: verifyData,
@@ -327,7 +359,7 @@ const checklistItems = computed<ChecklistItem[]>(() => {
   const trace = publicTraceData.value
   const isMatch = verify?.result === 'MATCH'
   const isMismatch = verify?.result === 'MISMATCH'
-  const hasTx = Boolean(verify?.txHash || polygonTxHash.value)
+  const hasTx = Boolean(verify?.blockchainTxHash || verify?.txHash || polygonTxHash.value)
   const isRecalled = Boolean(verify?.recalled)
   const isSuspicious = Boolean(trace?.scanInfo?.suspicious)
   const count = leafCount.value
@@ -362,7 +394,7 @@ const checklistItems = computed<ChecklistItem[]>(() => {
       statusText: 'HỢP LỆ',
       statusVariant: 'success',
       desc: hasTx
-        ? `Giao dịch neo chuỗi: ${(verify?.txHash || polygonTxHash.value).slice(0, 22)}... trên mạng Polygon Amoy đã được xác thực.`
+        ? `Giao dịch neo chuỗi: ${(verify?.blockchainTxHash || verify?.txHash || polygonTxHash.value).slice(0, 22)}... trên mạng Polygon Amoy đã được xác thực.`
         : `Đã chốt dữ liệu lô tại ${greenhouseName.value}. Không còn tồn dư chưa phân loại.`,
       valid: true,
     },
@@ -443,6 +475,7 @@ const handleConfirmActivation = ({
       onSuccess: () => {
         showConfirmModal.value = false
         currentStep.value = 3
+        void loadBatches()
         successToast.value = 'Kích hoạt lô dưa và bắt đầu neo chuỗi Merkle thành công!'
         setTimeout(() => {
           successToast.value = ''
@@ -588,25 +621,26 @@ const printSingleSticker = () => {
   }, 200)
 }
 
-// In toàn bộ tem QR của lô: backend sinh đủ 1 tem/trái và trả file PDF nhiều tem.
+// In duy nhất 1 tem QR cho lô dưa đã neo: backend sinh/giữ đúng 1 tem và xuất PDF.
 const handlePrintAllQr = () => {
   exportQr(
     {
       batchId: batchId.value,
       params: {
         format: 'pdf',
+        reprint: needsReprint.value,
       },
     },
     {
       onSuccess: (blob) => {
         printBlobPdf(blob)
-        successToast.value = `Đã tạo ${unitCount.value} tem QR (1 tem/trái) và mở hộp thoại in.`
+        successToast.value = `Đã tạo 1 tem QR duy nhất cho lô ${batchCode.value} và mở hộp thoại in.`
         setTimeout(() => {
           successToast.value = ''
         }, 4000)
       },
-      onError: (err: any) => {
-        errorToast.value = err?.message || 'Không xuất được tem QR. Vui lòng thử lại.'
+      onError: (err: unknown) => {
+        errorToast.value = err instanceof Error ? err.message : 'Không xuất được tem QR. Vui lòng thử lại.'
         setTimeout(() => {
           errorToast.value = ''
         }, 6000)
@@ -621,18 +655,19 @@ const handleExportZpl = () => {
       batchId: batchId.value,
       params: {
         format: 'zpl',
+        reprint: needsReprint.value,
       },
     },
     {
       onSuccess: (blob) => {
         downloadFile(blob, `batch-${batchCode.value}-qr.zpl`)
-        successToast.value = `Đã xuất ${unitCount.value} tem QR (1 tem/trái) cho máy in Zebra!`
+        successToast.value = `Đã xuất 1 tem QR lô ${batchCode.value} cho máy in Zebra!`
         setTimeout(() => {
           successToast.value = ''
         }, 3000)
       },
-      onError: (err: any) => {
-        errorToast.value = err?.message || 'Không xuất được file ZPL. Vui lòng thử lại.'
+      onError: (err: unknown) => {
+        errorToast.value = err instanceof Error ? err.message : 'Không xuất được file ZPL. Vui lòng thử lại.'
         setTimeout(() => {
           errorToast.value = ''
         }, 6000)
@@ -735,7 +770,7 @@ const downloadFile = (blob: Blob, filename: string) => {
                 <strong class="ef-mono">{{ batchCode }}</strong>
               </span>
               <SoftBadge
-                :variant="currentStatus === 'QC_PASSED' || currentStatus === 'ACTIVE' || currentStatus === 'ANCHORING' ? 'success' : 'warning'"
+                :variant="currentStatus === 'HARVESTED' || currentStatus === 'ACTIVE' || currentStatus === 'ANCHORING' ? 'success' : 'warning'"
                 :label="statusText(currentStatus)"
               />
             </div>
@@ -899,8 +934,8 @@ const downloadFile = (blob: Blob, filename: string) => {
 
         <div class="ef-signer mt-4">
           <div>
-            <div class="ef-meta__label">Ký số định danh biên bản</div>
-            <div class="fw-semibold">KS. Nguyễn Văn An (Besu Ed25519)</div>
+            <div class="ef-meta__label">Người xác thực</div>
+            <div class="fw-semibold">{{ signerDisplayName }}</div>
           </div>
           <BButton
             variant="danger"
@@ -929,8 +964,8 @@ const downloadFile = (blob: Blob, filename: string) => {
         <div>
           <h2 class="ef-panel__title">Bước 3 · In tem QR lô dưa</h2>
           <p class="ef-panel__sub">
-            {{ unitCountKnown ? `${unitCount} tem` : 'Chưa có số tem' }} cho lô
-            <strong>{{ batchCode }}</strong>, decal cuộn 50 × 30 mm.
+            Phát hành duy nhất <strong>1 tem QR</strong> cho lô
+            <strong>{{ batchCode }}</strong>, decal 50 × 30 mm.
           </p>
         </div>
         <SoftBadge variant="muted" label="FR-PCK-004" :dot="false" />
@@ -974,7 +1009,7 @@ const downloadFile = (blob: Blob, filename: string) => {
               </div>
               <div class="ef-kv">
                 <span>Mã QR in tem</span>
-                <span class="fw-semibold">{{ unitCountKnown ? `${unitCount} tem (1 tem/trái)` : 'Chưa phát hành tem' }}</span>
+                <span class="fw-semibold">1 tem QR duy nhất cho cả lô neo</span>
               </div>
               <div class="ef-kv">
                 <span>Máy in kết nối</span>
@@ -996,7 +1031,7 @@ const downloadFile = (blob: Blob, filename: string) => {
                 <BSpinner v-if="isExporting" small />
                 <template v-else>
                   <FontAwesomeIcon icon="print" aria-hidden="true" />
-                  In {{ unitCount }} tem QR (1 tem/trái)
+                  {{ needsReprint ? 'In lại tem QR lô dưa (1 tem PDF)' : 'In tem QR lô dưa (1 tem PDF)' }}
                 </template>
               </BButton>
 
@@ -1006,7 +1041,7 @@ const downloadFile = (blob: Blob, filename: string) => {
                 :disabled="!batchTraceUrl"
                 @click="printSingleSticker"
               >
-                In 1 tem QR lô dưa
+                In nhanh decal 50×30mm (1 tem)
               </BButton>
 
               <div class="d-flex justify-content-between align-items-center pt-1">
@@ -1063,6 +1098,7 @@ const downloadFile = (blob: Blob, filename: string) => {
       :batch-id="batchId"
       :batch-code="batchCode"
       :default-unit-count="unitCount"
+      :signer-name="signerDisplayName"
       :is-pending="isActivating"
       :error="activateError"
       @confirm="handleConfirmActivation"

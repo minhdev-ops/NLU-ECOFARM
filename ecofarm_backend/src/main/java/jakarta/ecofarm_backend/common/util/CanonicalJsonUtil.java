@@ -33,6 +33,13 @@ public final class CanonicalJsonUtil {
         return "0x" + Hash.sha3String(canonical).substring(2);
     }
 
+    public static String hashJson(String canonicalJson) {
+        if (canonicalJson == null || canonicalJson.isBlank()) {
+            return null;
+        }
+        return "0x" + Hash.sha3String(canonicalJson).substring(2);
+    }
+
     public static Map<String, Object> sortMap(Map<String, Object> map) {
         if (map == null) {
             return Map.of();

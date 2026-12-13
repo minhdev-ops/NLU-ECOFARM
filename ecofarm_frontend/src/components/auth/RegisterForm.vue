@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import BrandHeader from '@/components/common/BrandHeader.vue'
-import { useRegisterMutation } from '@/composables/useAuth'
+import { useRegisterMutation, useResendActivationMutation } from '@/composables/useAuth'
 import { authErrorMessage } from '@/utils/authError'
 import type { RegisterRequest } from '@/api/types/auth'
 
@@ -19,6 +19,18 @@ const showPassword = ref(false)
 const showConfirmPassword = ref(false)
 
 const { mutate: register, isPending, isError, error, reset } = useRegisterMutation()
+const {
+  mutate: resendActivation,
+  isPending: isResending,
+  isSuccess: resendSuccess,
+  isError: isResendError,
+  error: resendError,
+} = useResendActivationMutation()
+
+const handleResendActivation = () => {
+  if (!registerForm.email.trim()) return
+  resendActivation({ email: registerForm.email.trim() })
+}
 
 const serverError = computed(() =>
   isError.value ? authErrorMessage(error.value, 'register') : '',
@@ -67,13 +79,31 @@ watch(registerForm, () => {
     <div class="ef-gate__icon ef-gate__icon--ok mx-auto mb-3">
       <FontAwesomeIcon icon="check" aria-hidden="true" />
     </div>
-    <h2 class="fs-5 fw-bold mt-3 mb-2">Đã gửi yêu cầu</h2>
-    <p class="small text-body-secondary mb-4">
-      Quản trị viên sẽ liên hệ với bạn qua email khi tài khoản được tạo.
+    <h2 class="fs-5 fw-bold mt-3 mb-2">Kiểm tra email để kích hoạt</h2>
+    <p class="small text-body-secondary mb-3">
+      Chúng tôi đã gửi liên kết kích hoạt tới <strong>{{ registerForm.email }}</strong>. Liên kết có
+      hiệu lực trong 15 phút.
     </p>
-    <BButton variant="secondary" class="w-100 small" type="button" @click="emit('switch-to-login')">
-      Quay lại đăng nhập
-    </BButton>
+    <p v-if="resendSuccess" class="small text-success mb-3">
+      Đã gửi lại email kích hoạt mới. Vui lòng kiểm tra hộp thư.
+    </p>
+    <p v-else-if="isResendError" class="ef-error text-danger justify-content-center mb-3">
+      {{ authErrorMessage(resendError, 'register') }}
+    </p>
+    <div class="d-flex flex-column gap-2">
+      <BButton
+        variant="outline-primary"
+        class="w-100 small"
+        type="button"
+        :disabled="isResending"
+        @click="handleResendActivation"
+      >
+        {{ isResending ? 'Đang gửi lại...' : 'Gửi lại email kích hoạt' }}
+      </BButton>
+      <BButton variant="secondary" class="w-100 small" type="button" @click="emit('switch-to-login')">
+        Quay lại đăng nhập
+      </BButton>
+    </div>
   </div>
 
   <template v-else>

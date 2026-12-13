@@ -13,8 +13,6 @@ public record ExtraQrResult(
         int previousUnitCount,
         int addedCount,
         int totalUnitCount,
-        int fromSerial,
-        int toSerial,
         String reason,
         List<QrCode> extraCodes,
         Map<String, Object> auditDetail

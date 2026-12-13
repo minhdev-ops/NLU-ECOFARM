@@ -46,8 +46,8 @@ watch(form, () => {
         </div>
         <h2 class="ef-gate__title">Đã gửi email</h2>
         <p class="ef-help mb-4">
-          Kiểm tra hộp thư của bạn để mở liên kết đặt lại mật khẩu. Liên kết có hiệu lực trong 10
-          phút.
+          Nếu email tồn tại trong hệ thống, liên kết đặt lại mật khẩu đã được gửi tới hộp thư của
+          bạn. Liên kết có hiệu lực trong 5 phút.
         </p>
         <BButton to="/login" variant="secondary" class="w-100">Quay lại đăng nhập</BButton>
       </div>

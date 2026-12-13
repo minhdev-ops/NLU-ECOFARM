@@ -15,11 +15,10 @@ public class AnchorResponse {
     private Boolean active;
     private Long createdAt;
     private Long updatedAt;
-    private Integer chainId;
-    private String contractAddress;
-    private String txHash;
+    private Long snapshotId;
+    private String chainName;
+    private String blockchainTxHash;
     private Long blockNumber;
-    private Integer confirmations;
     private String status;
     private Long anchoredAt;
     private String explorerUrl;

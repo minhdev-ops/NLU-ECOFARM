@@ -85,6 +85,7 @@ const NAV_ITEMS: NavItem[] = [
 
   { name: 'users', label: 'Quản lý người dùng', description: 'Tạo tài khoản, gán vai trò, khoá và cấp lại mật khẩu', icon: 'users', roles: ['ADMIN'], section: 'admin' },
   { name: 'audit-logs', label: 'Nhật ký hệ thống', description: 'Ai đã làm gì, trên bản ghi nào, lúc nào', icon: 'file-lines', roles: ['ADMIN'], section: 'admin' },
+  { name: 'blockchain-admin', label: 'Sổ cái Blockchain', description: 'Theo dõi Besu & Polygon, gom Merkle và đối soát dữ liệu', icon: 'shield-halved', roles: ['ADMIN', 'ENGINEER'], section: 'admin' },
 ]
 
 const canAccess = (roles?: string[]) =>

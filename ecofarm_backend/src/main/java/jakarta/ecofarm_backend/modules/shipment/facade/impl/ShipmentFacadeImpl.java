@@ -87,8 +87,9 @@ public class ShipmentFacadeImpl implements ShipmentFacade {
         Shipment shipment = new Shipment();
         shipment.setBatch(batch);
         shipment.setDestination(request.getDestination().trim());
-        shipment.setVehiclePlate(request.getVehiclePlate().trim());
-        shipment.setNote(request.getNote());
+        shipment.setCarrier(trimToNull(request.getCarrier()));
+        shipment.setTrackingNumber(trimToNull(request.getTrackingNumber()));
+        shipment.setNotes(request.getNotes());
         shipment.applyStatus(ShipmentStatus.PENDING);
         shipment.setActive(true);
 
@@ -113,8 +114,9 @@ public class ShipmentFacadeImpl implements ShipmentFacade {
         }
 
         shipment.setDestination(request.getDestination().trim());
-        shipment.setVehiclePlate(request.getVehiclePlate().trim());
-        shipment.setNote(request.getNote());
+        shipment.setCarrier(trimToNull(request.getCarrier()));
+        shipment.setTrackingNumber(trimToNull(request.getTrackingNumber()));
+        shipment.setNotes(request.getNotes());
 
         Shipment saved = shipmentService.save(shipment);
         audit(actor, "SHIPMENT_UPDATED", saved.getId(), null);
@@ -157,7 +159,7 @@ public class ShipmentFacadeImpl implements ShipmentFacade {
         }
 
         shipment.fire(ShipmentEvent.RECEIVE);
-        shipment.setReceivedAt(System.currentTimeMillis());
+        shipment.setDeliveredAt(System.currentTimeMillis());
         Shipment saved = shipmentService.save(shipment);
 
         audit(actor, "SHIPMENT_DELIVERED", saved.getId(), null);
@@ -200,18 +202,27 @@ public class ShipmentFacadeImpl implements ShipmentFacade {
         return batch == null || batch.getStatus() == null ? BatchStatus.DRAFT : batch.getStatus();
     }
 
-    private void audit(ActorContext actor, String action, Long shipmentId, String detail) {
+    private void audit(ActorContext actor, String action, Long shipmentId, String changes) {
         User actorUser = actor != null && actor.actorId() != null
                 ? userService.findById(actor.actorId()).orElse(null) : null;
         AuditLog log = AuditLog.builder()
                 .actor(actorUser)
                 .action(action)
-                .entity("shipments")
+                .entityType("shipments")
                 .entityId(shipmentId)
-                .detail(detail)
-                .ipAddr(actor != null ? actor.ipAddr() : null)
+                .changes(changes)
+                .ipAddress(actor != null ? actor.ipAddr() : null)
+                .timestamp(System.currentTimeMillis())
                 .build();
         auditLogService.persist(log);
+    }
+
+    private String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private String escape(String value) {
@@ -226,12 +237,13 @@ public class ShipmentFacadeImpl implements ShipmentFacade {
                 .batchCode(batch != null ? batch.getBatchCode() : null)
                 .greenhouseName(batch != null && batch.getGreenhouse() != null
                         ? batch.getGreenhouse().getName() : null)
-                .destination(shipment.getDestination())
-                .vehiclePlate(shipment.getVehiclePlate())
-                .shippedAt(shipment.getShippedAt())
-                .receivedAt(shipment.getReceivedAt())
                 .status(shipment.getStatus())
-                .note(shipment.getNote())
+                .destination(shipment.getDestination())
+                .shippedAt(shipment.getShippedAt())
+                .deliveredAt(shipment.getDeliveredAt())
+                .carrier(shipment.getCarrier())
+                .trackingNumber(shipment.getTrackingNumber())
+                .notes(shipment.getNotes())
                 .createdAt(shipment.getCreatedAt())
                 .updatedAt(shipment.getUpdatedAt())
                 .version(shipment.getVersion())

@@ -12,17 +12,25 @@ import java.util.Map;
 @ApplicationScoped
 public class EventSchemaServiceImpl implements EventSchemaService {
 
-    private static final Map<EventType, List<String>> REQUIRED = Map.of(
-            EventType.SOWING, List.of("varietyId", "sowDate", "seedLot", "quantity"),
-            EventType.POLLINATION, List.of("pollinationDate", "method", "flowerCount"),
-            EventType.FERTILIZE_IRRIGATE, List.of("fertilizerName", "amountKg", "unit", "appliedAt"),
-            EventType.POLLINATION_ISOLATION, List.of("stoppedAt", "isolationDays", "reason"),
-            EventType.BRIX_MEASUREMENT, List.of("brix", "sampleCount", "measuredAt"),
-            EventType.HARVEST, List.of("harvestDate", "totalWeightKg", "grade"),
-            EventType.NOTE, List.of("text"),
-            EventType.PRUNE_SHOOTS, List.of("shootsRemoved", "note"),
-            EventType.IRRIGATE, List.of("waterLiters", "appliedAt"),
-            EventType.TASK_ASSIGNED, List.of("taskId", "taskType", "workerId", "assignedAt")
+    private static final Map<EventType, List<String>> REQUIRED = Map.ofEntries(
+            Map.entry(EventType.SOWING, List.of("varietyId", "sowDate", "seedLot", "quantity")),
+            Map.entry(EventType.POLLINATION, List.of("pollinationDate", "method", "flowerCount")),
+            Map.entry(EventType.FERTILIZE_IRRIGATE, List.of("fertilizerName", "amountKg", "unit", "appliedAt")),
+            Map.entry(EventType.POLLINATION_ISOLATION, List.of("stoppedAt", "isolationDays", "reason")),
+            Map.entry(EventType.BRIX_MEASUREMENT, List.of("brix", "sampleCount", "measuredAt")),
+            Map.entry(EventType.HARVEST, List.of("harvestDate", "totalWeightKg", "grade")),
+            Map.entry(EventType.NOTE, List.of("text")),
+            Map.entry(EventType.PRUNE_SHOOTS, List.of("shootsRemoved", "note")),
+            Map.entry(EventType.IRRIGATE, List.of("waterLiters", "appliedAt")),
+            Map.entry(EventType.GROWTH_MILESTONE, List.of("stage", "observedAt")),
+            Map.entry(EventType.VINE_TRAINING, List.of("method", "completedAt")),
+            Map.entry(EventType.TOPPING_PRUNING, List.of("nodeCount", "completedAt")),
+            Map.entry(EventType.FLOWER_SELECTION, List.of("selectedCount", "rejectedCount", "completedAt")),
+            Map.entry(EventType.FRUIT_SELECTION, List.of("selectedCount", "rejectedCount", "completedAt")),
+            Map.entry(EventType.FRUIT_GROWTH_CHECK, List.of("avgDiameterCm", "avgWeightGrams", "observedAt")),
+            Map.entry(EventType.NETTING, List.of("nettingType", "completedAt")),
+            Map.entry(EventType.SWEETENING_START, List.of("startDate", "expectedDays")),
+            Map.entry(EventType.TASK_ASSIGNED, List.of("taskId", "taskType", "workerId", "assignedAt"))
     );
 
     @Override
@@ -39,6 +47,12 @@ public class EventSchemaServiceImpl implements EventSchemaService {
             Object value = data.get(field);
             if (value == null || (value instanceof String s && s.isBlank())) {
                 errors.add("Thiếu trường bắt buộc: " + field);
+            }
+        }
+        if (type == EventType.GROWTH_MILESTONE) {
+            Object stage = data.get("stage");
+            if (stage != null && !"TWO_LEAVES".equals(stage) && !"SIX_LEAVES".equals(stage)) {
+                errors.add("Giai đoạn ra lá phải là TWO_LEAVES hoặc SIX_LEAVES");
             }
         }
         if (type == EventType.NOTE) {

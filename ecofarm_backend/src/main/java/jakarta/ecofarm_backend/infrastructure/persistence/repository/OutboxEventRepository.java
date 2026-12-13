@@ -25,5 +25,7 @@ public interface OutboxEventRepository {
 
     int findNextSeqByBatchIdHash(String batchIdHash);
 
+    int requeueFailed();
+
     Optional<OutboxEvent> findLatestProcessedByBatchIdHash(String batchIdHash);
 }

@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useQuery } from '@tanstack/vue-query'
 import SoftBadge from '@/components/common/SoftBadge.vue'
 import RejectEventModal from '@/components/event/RejectEventModal.vue'
 import AmendEventModal from '@/components/event/AmendEventModal.vue'
 import ReassignApproverModal from '@/components/event/ReassignApproverModal.vue'
-import { useApproveEventMutation, useEventQuery } from '@/composables/useEventReview'
+import { attachmentService } from '@/api/services/attachment.service'
+import { useApproveEventMutation, useConvertEventToTaskMutation, useEventQuery } from '@/composables/useEventReview'
+import { useBatchQuery } from '@/composables/useBatches'
+import { isLocked, type BatchStatus } from '@/api/types/batch'
 import { useEventReviewStore, useUserStore } from '@/stores'
 import {
   AMEND_REASON_LABELS,
@@ -15,6 +19,7 @@ import {
   REVIEW_STATUS_LABELS,
   REVIEW_STATUS_TONES,
   formatEventTime,
+  isAmendableEvent,
   type EventType,
 } from '@/api/types/event'
 
@@ -25,7 +30,33 @@ const userStore = useUserStore()
 const isAdmin = computed(() => (userStore.user?.role ?? []).includes('ADMIN'))
 const eventIdRef = computed(() => props.eventId)
 const { data: event, isLoading, isError, error } = useEventQuery(eventIdRef)
+const { data: attachments } = useQuery({
+  queryKey: ['event-attachments', eventIdRef],
+  queryFn: () => attachmentService.listByEvent(eventIdRef.value),
+  enabled: () => eventIdRef.value > 0,
+})
+const isImageAttachment = (fileType?: string | null) =>
+  Boolean(fileType && fileType.toLowerCase().startsWith('image/'))
 const approveMutation = useApproveEventMutation()
+const convertMutation = useConvertEventToTaskMutation()
+const batchIdRef = computed(() => event.value?.batchId ?? 0)
+const { data: batch } = useBatchQuery(batchIdRef)
+
+const canConvertToTask = computed(() => {
+  if (!event.value) return false
+  return (
+    event.value.reviewStatus === 'UNREVIEWED' &&
+    !event.value.taskId &&
+    !!batch.value &&
+    !isLocked(batch.value.status as BatchStatus)
+  )
+})
+const converted = ref(false)
+
+const convertToTask = () => {
+  converted.value = false
+  convertMutation.mutate(props.eventId, { onSuccess: () => (converted.value = true) })
+}
 
 const typeLabel = (type: string) => EVENT_TYPE_LABELS[type as EventType] ?? type
 
@@ -166,49 +197,94 @@ const reassigned = ref(false)
               <span>{{ formatEventTime(event.recordedAt) }}</span>
             </div>
             <div class="ef-kv">
-              <span>Client event ID:</span>
-              <span class="ef-mono" :title="event.clientEventId ?? undefined">
-                {{ event.clientEventId ?? '—' }}
+              <span>Prev Hash:</span>
+              <span v-if="event.prevHash" class="ef-mono" :title="event.prevHash">
+                {{ event.prevHash }}
               </span>
+              <span v-else>—</span>
+            </div>
+            <div class="ef-kv">
+              <span>Merkle proof:</span>
+              <span>{{ event.merkleProof ? 'Đã có Merkle proof' : 'Chưa neo Polygon' }}</span>
             </div>
           </div>
         </div>
       </div>
+
+      <section v-if="attachments?.length" class="ef-panel">
+        <div class="ef-panel__head">
+          <h3 class="ef-panel__title">Tệp đính kèm ({{ attachments.length }})</h3>
+        </div>
+        <div class="ef-panel__body d-flex flex-wrap gap-3">
+          <a
+            v-for="att in attachments"
+            :key="att.id"
+            :href="att.fileUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-decoration-none d-flex align-items-center gap-2 border rounded p-2"
+          >
+            <img
+              v-if="isImageAttachment(att.fileType)"
+              :src="att.fileUrl"
+              :alt="att.description || `Attachment ${att.id}`"
+              style="width: 48px; height: 48px; object-fit: cover; border-radius: 4px"
+            />
+            <FontAwesomeIcon v-else icon="file-lines" aria-hidden="true" />
+            <span class="small text-body">{{ att.description || `Tệp #${att.id}` }}</span>
+          </a>
+        </div>
+      </section>
 
       <p v-if="event.pendingApproverId" class="ef-help mb-0">
         Người duyệt được chỉ định: #{{ event.pendingApproverId }}
       </p>
 
       <BAlert v-if="approved" variant="success" class="mb-0">Đã duyệt sự kiện.</BAlert>
+      <BAlert v-if="converted" variant="success" class="mb-0">Đã chuyển sự kiện thành công việc.</BAlert>
+      <BAlert v-if="convertMutation.isError.value" variant="danger" class="mb-0">
+        Chuyển thành công việc thất bại: {{ convertMutation.error.value?.message }}
+      </BAlert>
       <BAlert v-if="reassigned" variant="success" class="mb-0">Đã chuyển người duyệt.</BAlert>
       <BAlert v-if="approveMutation.isError.value" variant="danger" class="mb-0">
         Duyệt thất bại: {{ approveMutation.error.value?.message }}
       </BAlert>
 
       <BAlert
-        v-if="event.reviewStatus === 'REJECTED' && event.rejectReason"
+        v-if="event.reviewStatus === 'REJECTED' && event.notes"
         variant="danger"
         class="mb-0"
       >
-        Lý do từ chối: {{ event.rejectReason }}
+        Lý do từ chối: {{ event.notes }}
       </BAlert>
 
-      <BAlert v-if="amendLabel" variant="warning" class="mb-0">
-        Đính chính: {{ amendLabel }}<span v-if="event.amendNote"> — {{ event.amendNote }}</span>
+      <BAlert v-else-if="amendLabel" variant="warning" class="mb-0">
+        Đính chính: {{ amendLabel }}<span v-if="event.notes"> — {{ event.notes }}</span>
       </BAlert>
 
-      <div v-if="event.reviewStatus === 'UNREVIEWED'" class="ef-action-row">
-        <BButton variant="primary" @click="showApproveConfirm = true">
+      <p v-else-if="event.notes" class="ef-help mb-0">Ghi chú: {{ event.notes }}</p>
+
+      <div v-if="event.reviewStatus === 'UNREVIEWED' || isAmendableEvent(event)" class="ef-action-row">
+        <BButton
+          v-if="canConvertToTask"
+          variant="outline-secondary"
+          :disabled="convertMutation.isPending.value"
+          @click="convertToTask"
+        >
+          <FontAwesomeIcon icon="clipboard-check" aria-hidden="true" />
+          {{ convertMutation.isPending.value ? 'Đang chuyển...' : 'Chuyển thành công việc' }}
+        </BButton>
+        <BButton v-if="event.reviewStatus === 'UNREVIEWED'" variant="primary" @click="showApproveConfirm = true">
           <FontAwesomeIcon icon="check" aria-hidden="true" /> Duyệt
         </BButton>
-        <BButton variant="outline-danger" @click="rejectOpen = true">
+        <BButton v-if="event.reviewStatus === 'UNREVIEWED'" variant="outline-danger" @click="rejectOpen = true">
           <FontAwesomeIcon icon="xmark" aria-hidden="true" /> Từ chối
         </BButton>
-        <BButton variant="outline-secondary" @click="amendOpen = true">
+        <BButton v-if="isAmendableEvent(event)" variant="outline-secondary" @click="amendOpen = true">
           <FontAwesomeIcon icon="pen-to-square" aria-hidden="true" /> Đính chính
         </BButton>
         <BButton
-          v-if="isAdmin && (event.assignerId === null || event.assignerActive === false)"
+          v-if="event.reviewStatus === 'UNREVIEWED' && isAdmin && (event.assignerId === null || event.assignerActive === false)"
           variant="outline-primary"
           @click="reassignOpen = true"
         >

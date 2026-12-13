@@ -53,7 +53,7 @@ public class ShipmentRepository {
                 .setParameter("lastIndex", lastIndex)
                 .setMaxResults(limit + 1);
         if (batchId != null) query.setParameter("batchId", batchId);
-        if (status != null) query.setParameter("status", status.name());
+        if (status != null) query.setParameter("status", status);
         return query.getResultList();
     }
 
@@ -76,7 +76,7 @@ public class ShipmentRepository {
                                 + "and s.status <> :cancelled and (s.isActive is null or s.isActive = true)",
                         Long.class)
                 .setParameter("batchId", batchId)
-                .setParameter("cancelled", ShipmentStatus.CANCELLED.name())
+                .setParameter("cancelled", ShipmentStatus.CANCELLED)
                 .getSingleResult();
         return count != null ? count : 0L;
     }

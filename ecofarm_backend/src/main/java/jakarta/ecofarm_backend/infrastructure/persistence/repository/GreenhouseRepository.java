@@ -20,6 +20,10 @@ public interface GreenhouseRepository {
 
     boolean existsByCodeAndIdNot(String code, Long id);
 
+    boolean existsByName(String name);
+
+    boolean existsByNameAndIdNot(String name, Long id);
+
     Long countBatches(Long greenhouseId);
 
     Long countCertificates(Long greenhouseId);

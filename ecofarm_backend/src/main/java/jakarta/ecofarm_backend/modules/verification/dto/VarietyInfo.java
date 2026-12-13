@@ -12,7 +12,7 @@ import lombok.Setter;
 @NoArgsConstructor
 @AllArgsConstructor
 public class VarietyInfo {
-
-    private String code;
     private String name;
+    private String description;
+    private Integer growthCycleDays;
 }

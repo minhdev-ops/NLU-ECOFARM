@@ -34,7 +34,7 @@ public class BatchEventResource {
     @Path("/{id}/events")
     @RequireRoles({"ENGINEER", "FARMER"})
     public Response createEvent(@PathParam("id") @Positive Long id, @Valid CreateEventRequest request) {
-        return Response.status(Response.Status.CREATED).entity(BaseResponse.build(eventFacade.createEvent(id, request))).build();
+        return Response.status(Response.Status.CREATED).entity(eventFacade.createEvent(id, request)).build();
     }
 
     @GET

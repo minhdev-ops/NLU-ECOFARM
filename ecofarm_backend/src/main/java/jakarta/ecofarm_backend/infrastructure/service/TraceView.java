@@ -1,47 +1,49 @@
 package jakarta.ecofarm_backend.infrastructure.service;
 
-import java.time.LocalDate;
+import jakarta.ecofarm_backend.common.enums.QcRecordStatus;
+
+import java.math.BigDecimal;
 import java.util.List;
 
 public record TraceView(
-        String code,
-        Integer serial,
+        String qrCode,
         String qrStatus,
+        Long generatedAt,
+        Long activatedAt,
         String packageCode,
+        BigDecimal weightKg,
+        Integer unitCount,
         Long batchId,
         String batchCode,
         String batchStatus,
-        String sowDate,
-        String harvestDate,
-        Long activatedAt,
-        Long saltEnc,
+        Long startDate,
+        Long expectedHarvestDate,
+        Long actualHarvestDate,
+        Integer quantityPlanted,
         Long greenhouseId,
-        String greenhouseCode,
         String greenhouseName,
-        String varietyCode,
+        String greenhouseLocation,
         String varietyName,
+        String varietyDescription,
+        Integer growthCycleDays,
         List<CertificateView> certificates,
         List<EventView> timeline,
         MetricView metrics,
-        String merkleRoot,
-        Integer leafCount,
+        String rootHash,
+        Integer eventCount,
         Long snapshotId,
-        String signingKid,
-        String signedPayload,
-        String signature,
-        Long signedAt,
-        String signatureAlg,
+        String snapshotMetadata,
         List<AnchorView> anchors,
         List<RecallView> recalls,
         Boolean batchActive,
-        Boolean publishPublic,
         Boolean recalled
 ) {
     public record CertificateView(
-            String certType,
-            String certNo,
-            LocalDate validFrom,
-            LocalDate validTo
+            String certificateType,
+            String issuer,
+            Long issueDate,
+            Long expiryDate,
+            String certificateUrl
     ) {}
 
     public record EventView(
@@ -50,24 +52,31 @@ public record TraceView(
             String status,
             Long recordedAt,
             String eventHash,
-            String actorRef
+            String prevHash,
+            String actorRef,
+            String actorName,
+            String notes,
+            String eventData,
+            String besuTxHash,
+            Long besuBlockNumber,
+            List<String> merkleProof
     ) {}
 
     public record MetricView(
-            Double brix,
-            Double avgWeightKg,
-            Boolean passed,
+            QcRecordStatus status,
+            Integer sampleSize,
+            Integer passCount,
+            Integer failCount,
+            String testResults,
             Long inspectedAt
     ) {}
 
     public record AnchorView(
             Long id,
             Long snapshotId,
-            Integer chainId,
-            String contractAddress,
-            String txHash,
+            String chainName,
+            String blockchainTxHash,
             Long blockNumber,
-            Integer confirmations,
             String status,
             Long anchoredAt,
             String explorerUrl,
@@ -75,8 +84,10 @@ public record TraceView(
     ) {}
 
     public record RecallView(
-            String reason,
-            Long createdAt,
-            String revokeTxHash
+            String recallReason,
+            Long initiatedAt,
+            Long completedAt,
+            Integer affectedQuantity,
+            String notes
     ) {}
 }

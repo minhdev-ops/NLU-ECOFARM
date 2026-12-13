@@ -5,6 +5,8 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+import java.math.BigDecimal;
+
 @Getter
 @Builder
 @NoArgsConstructor
@@ -15,20 +17,19 @@ public class ExportedBatchResponse {
     private String status;
     private String greenhouseName;
     private String varietyName;
-    private String harvestDate;
+    private Long actualHarvestDate;
     private Long activatedAt;
 
     private Long packageId;
     private String packageCode;
+    private BigDecimal weightKg;
     private Integer unitCount;
 
     private int qrTotal;
-
     private int qrPrinted;
-
     private int qrGenerated;
-
-    private long reprintTotal;
+    private int qrSuperseded;
+    private int reprintTotal;
 
     private String anchorStatus;
     private String privateTxHash;

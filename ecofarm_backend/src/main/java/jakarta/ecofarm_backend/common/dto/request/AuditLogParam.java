@@ -16,9 +16,11 @@ public class AuditLogParam {
     @Positive
     private Long actorId;
     private String action;
-    private String entity;
+    private String entityType;
     @Positive
     private Long entityId;
-    private String detail;
-    private String ipAddr;
+    private String changes;
+    private String ipAddress;
+    private String userAgent;
+    private Long timestamp;
 }

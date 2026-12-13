@@ -16,25 +16,23 @@ public class CertificateRequest {
     private Long greenhouseId;
 
     @NotBlank(message = "Certificate type must not be blank")
-    @Pattern(regexp = "VIETGAP|GLOBALGAP|ORGANIC_INTERNAL", message = "Loại chứng nhận phải là VIETGAP, GLOBALGAP hoặc ORGANIC_INTERNAL")
-    private String certType;
+    @Size(max = 100, message = "Certificate type must be at most 100 characters")
+    private String certificateType;
 
-    @NotBlank(message = "Certificate number must not be blank")
-    @Size(max = 64, message = "Certificate number must be at most 64 characters")
-    private String certNo;
+    @Size(max = 255, message = "Issuer must be at most 255 characters")
+    private String issuer;
 
-    @NotBlank(message = "Valid from date must not be blank")
-    @Pattern(regexp = "\\d{4}-\\d{2}-\\d{2}", message = "Ngày hiệu lực phải có định dạng yyyy-MM-dd")
-    private String validFrom;
+    @Positive
+    private Long issueDate;
 
-    @NotBlank(message = "Valid to date must not be blank")
-    @Pattern(regexp = "\\d{4}-\\d{2}-\\d{2}", message = "Ngày hết hạn phải có định dạng yyyy-MM-dd")
-    private String validTo;
+    @Positive
+    private Long expiryDate;
 
-    @Size(max = 255, message = "PDF file URL must be at most 255 characters")
-    private String fileKey;
+    @Size(max = 1000, message = "Certificate URL must be at most 1000 characters")
+    private String certificateUrl;
 
     private Boolean active;
+
     @PositiveOrZero
     private Long version;
 }

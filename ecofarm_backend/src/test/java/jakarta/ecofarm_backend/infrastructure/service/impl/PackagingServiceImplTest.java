@@ -11,12 +11,18 @@ import jakarta.ecofarm_backend.infrastructure.persistence.entity.CultivationEven
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.MerkleSnapshot;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.PackageEntity;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.QrCode;
+import jakarta.ecofarm_backend.infrastructure.persistence.repository.BatchRepository;
+import jakarta.ecofarm_backend.infrastructure.persistence.repository.MerkleSnapshotRepository;
+import jakarta.ecofarm_backend.infrastructure.persistence.repository.PackageRepository;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.QrCodeRepository;
+import jakarta.ecofarm_backend.infrastructure.service.QrExportResult;
 import jakarta.ecofarm_backend.infrastructure.service.QrLabelExportService;
-import jakarta.ecofarm_backend.support.TestDoubles;
+import jakarta.ecofarm_backend.infrastructure.service.QrLabelView;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static jakarta.ecofarm_backend.support.TestDoubles.inject;
 import static jakarta.ecofarm_backend.support.TestDoubles.invokePrivate;
@@ -40,14 +46,15 @@ class PackagingServiceImplTest {
     }
 
     @Test
-    void serialRangeFilterIsInclusive() {
+    void serialRangeSliceIsInclusive() {
         List<QrCode> codes = List.of(
-                QrCode.builder().serial(1).build(), QrCode.builder().serial(2).build(),
-                QrCode.builder().serial(3).build());
-        List<?> all = invokePrivate(service, "filterByRange", codes, null, null);
-        List<?> from2to3 = invokePrivate(service, "filterByRange", codes, 2, 3);
-        List<?> only2 = invokePrivate(service, "filterByRange", codes, 2, 2);
-        List<?> from4 = invokePrivate(service, "filterByRange", codes, 4, null);
+                QrCode.builder().qrCode("CODE1").build(),
+                QrCode.builder().qrCode("CODE2").build(),
+                QrCode.builder().qrCode("CODE3").build());
+        List<?> all = invokePrivate(service, "sliceByRange", codes, null, null);
+        List<?> from2to3 = invokePrivate(service, "sliceByRange", codes, 2, 3);
+        List<?> only2 = invokePrivate(service, "sliceByRange", codes, 2, 2);
+        List<?> from4 = invokePrivate(service, "sliceByRange", codes, 4, null);
         assertEquals(3, all.size());
         assertEquals(2, from2to3.size());
         assertEquals(1, only2.size());
@@ -56,7 +63,7 @@ class PackagingServiceImplTest {
 
     @Test
     void activationPreconditionsAcceptHarvestedBatchWithConfirmedEvents() {
-        Batch batch = Batch.builder().status(BatchStatus.HARVESTED).harvestDate(java.time.LocalDate.now()).build();
+        Batch batch = Batch.builder().status(BatchStatus.HARVESTED).actualHarvestDate(System.currentTimeMillis()).build();
         List<CultivationEvent> events = List.of(
                 event(EventType.HARVEST, EventReviewStatus.APPROVED, EventChainStatus.CONFIRMED));
         List<?> missing = invokePrivate(service, "validateActivationPreconditions", batch, events);
@@ -68,18 +75,28 @@ class PackagingServiceImplTest {
         Batch batch = Batch.builder().status(BatchStatus.DRAFT).build();
         List<String> missing = invokePrivate(service, "validateActivationPreconditions", batch, List.of());
         assertEquals(3, missing.size());
-        assertTrue(missing.get(0).contains("QC_PASSED or HARVESTED"));
+        assertTrue(missing.get(0).contains("HARVESTED"));
         assertTrue(missing.get(1).contains("no harvest record"));
         assertTrue(missing.get(2).contains("no cultivation events"));
     }
 
     @Test
     void unreviewedEventBlocksActivation() {
-        Batch batch = Batch.builder().status(BatchStatus.HARVESTED).harvestDate(java.time.LocalDate.now()).build();
+        Batch batch = Batch.builder().status(BatchStatus.HARVESTED).actualHarvestDate(System.currentTimeMillis()).build();
         List<String> missing = invokePrivate(service, "validateActivationPreconditions", batch,
                 List.of(event(EventType.SOWING, EventReviewStatus.UNREVIEWED, EventChainStatus.PENDING)));
         assertEquals(1, missing.size());
         assertTrue(missing.get(0).contains("must be APPROVED"));
+    }
+
+    @Test
+    void supersededUnreviewedEventWithApprovedReplacementPassesActivationPreconditions() {
+        Batch batch = Batch.builder().status(BatchStatus.HARVESTED).actualHarvestDate(System.currentTimeMillis()).build();
+        List<String> missing = invokePrivate(service, "validateActivationPreconditions", batch, List.of(
+                event(EventType.IRRIGATE, EventReviewStatus.UNREVIEWED, EventChainStatus.SUPERSEDED),
+                event(EventType.IRRIGATE, EventReviewStatus.APPROVED, EventChainStatus.CONFIRMED)
+        ));
+        assertTrue(missing.isEmpty());
     }
 
     @Test
@@ -91,9 +108,9 @@ class PackagingServiceImplTest {
         });
 
         boolean alreadyScannable = invokePrivate(service, "ensureScannableCode",
-                QrCode.builder().code("ABCDEFGHIJKLMNOPQRSTUVWX").build());
-        boolean legacyRewritten = invokePrivate(service, "ensureScannableCode", QrCode.builder().code("EF-0001").build());
-        boolean nullRewritten = invokePrivate(service, "ensureScannableCode", QrCode.builder().code(null).build());
+                QrCode.builder().qrCode("ABCDEFGHIJKLMNOPQRSTUVWX").build());
+        boolean legacyRewritten = invokePrivate(service, "ensureScannableCode", QrCode.builder().qrCode("EF-0001").build());
+        boolean nullRewritten = invokePrivate(service, "ensureScannableCode", QrCode.builder().qrCode(null).build());
         assertFalse(alreadyScannable);
         assertTrue(legacyRewritten);
         assertTrue(nullRewritten);
@@ -110,5 +127,67 @@ class PackagingServiceImplTest {
         ConflictException error = assertThrows(ConflictException.class,
                 () -> PackagingServiceImpl.requireNoExtraQrCodes(6, 5));
         assertEquals(1, error.getErrors().size());
+    }
+
+    @Test
+    void qrViewableStatusesIncludeActiveAnchoringShippedAndRecalled() {
+        assertTrue((boolean) invokePrivate(service, "isQrViewableStatus", BatchStatus.ACTIVE));
+        assertTrue((boolean) invokePrivate(service, "isQrViewableStatus", BatchStatus.ANCHORING));
+        assertTrue((boolean) invokePrivate(service, "isQrViewableStatus", BatchStatus.SHIPPED));
+        assertTrue((boolean) invokePrivate(service, "isQrViewableStatus", BatchStatus.RECALLED));
+        assertFalse((boolean) invokePrivate(service, "isQrViewableStatus", BatchStatus.DRAFT));
+        assertFalse((boolean) invokePrivate(service, "isQrViewableStatus", BatchStatus.HARVESTED));
+    }
+
+    @Test
+    void batchActivationAndExportAlwaysGenerateOnlyOneQrPerAnchoredBatch() {
+        Batch batch = Batch.builder().id(12L).batchCode("DL-GH1-121226").status(BatchStatus.ACTIVE).build();
+        PackageEntity pkg = new PackageEntity();
+        inject(pkg, "id", 33L);
+        pkg.setBatch(batch);
+        pkg.setUnitCount(500);
+        MerkleSnapshot snapshot = MerkleSnapshot.builder().id(44L).batch(batch).rootHash("0x" + "ab".repeat(32)).build();
+        List<QrCode> storedCodes = new ArrayList<>();
+        AtomicInteger codeCounter = new AtomicInteger(1);
+
+        inject(service, "batchRepository", proxy(BatchRepository.class, (p, m, a) ->
+                "findById".equals(m.getName()) ? batch : null));
+        inject(service, "packageRepository", new PackageRepository() {
+            @Override
+            public PackageEntity findLatestByBatchId(Long batchId) {
+                return pkg;
+            }
+        });
+        inject(service, "snapshotRepository", proxy(MerkleSnapshotRepository.class, (p, m, a) ->
+                "findByBatchId".equals(m.getName()) ? snapshot : null));
+        inject(service, "qrCodeRepository", new QrCodeRepository() {
+            @Override public List<QrCode> findByPackageIdOrderByIdAsc(Long packageId) { return new ArrayList<>(storedCodes); }
+            @Override public boolean existsByCode(String code) { return false; }
+            @Override public void persist(QrCode qr) {
+                inject(qr, "id", 900L + storedCodes.size());
+                storedCodes.add(qr);
+            }
+            @Override public QrCode merge(QrCode qr) { return qr; }
+        });
+        inject(service, "qrLabelExportService", new QrLabelExportServiceImpl() {
+            @Override
+            public String generateRandomCode() {
+                return "BATCHCODE00000000000000" + codeCounter.getAndIncrement();
+            }
+        });
+        inject(service, "frontendBaseUrl", "https://trace.ecofarm.local");
+
+        QrExportResult export = service.prepareQrExport(12L, false, null, null, "pdf");
+        assertEquals(1, storedCodes.size(), "Even when unitCount=500, only 1 batch QR should be created");
+        assertEquals(1, export.codesToPrint().size());
+        assertEquals(QrCodeStatus.PRINTED, export.codesToPrint().get(0).getStatus());
+
+        List<QrLabelView> listed = service.listQrLabels(12L);
+        assertEquals(1, listed.size());
+        assertEquals(storedCodes.get(0).getQrCode(), listed.get(0).qrCode());
+
+        QrLabelView preview = service.previewQrLabel(12L, 99);
+        assertEquals(1, preview.serial());
+        assertEquals(storedCodes.get(0).getQrCode(), preview.qrCode());
     }
 }

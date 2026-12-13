@@ -1,14 +1,12 @@
 package jakarta.ecofarm_backend.modules.batch.dto;
 
-import java.time.LocalDateTime;
-import java.util.List;
-
 import jakarta.ecofarm_backend.common.dto.response.WorkerSummaryResponse;
-import jakarta.validation.constraints.Positive;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+
+import java.util.List;
 
 @Builder
 @Getter
@@ -20,27 +18,23 @@ public class BatchDetailResponse {
     private String batchCode;
     private String status;
     private Boolean locked;
-    @Positive
     private Long greenhouseId;
-    private String greenhouseCode;
     private String greenhouseName;
-    @Positive
     private Long varietyId;
     private String varietyName;
-    private Integer daysPollinationToHarvest;
-    private String sowDate;
-    private String harvestDate;
-    private LocalDateTime pollinationDate;
-    private String expectedHarvestDate;
+    private Integer growthCycleDays;
+    private Long startDate;
+    private Long expectedHarvestDate;
+    private Long actualHarvestDate;
+    private Integer quantityPlanted;
+    private String notes;
+    private Long pollinationDate;
     private Long createdBy;
-    private LocalDateTime activatedAt;
-    @Positive
     private Long workerCount;
-    @Positive
     private Long eventCount;
     private List<WorkerSummaryResponse> assignedUsers;
-    @Positive
+    private List<String> allowedNextEvents;
     private Long version;
-    private LocalDateTime createdAt;
-    private LocalDateTime updatedAt;
+    private Long createdAt;
+    private Long updatedAt;
 }

@@ -7,7 +7,11 @@ public interface QrScanLogService {
 
     void persist(QrScanLog log);
 
-    void recordScan(QrCode qrCode, String ipAddr, String userAgent, long scannedAt);
+    void recordScan(QrCode qrCode, String scannerIp, String userAgent, long scannedAt);
 
     long countDistinctIpSince(Long qrCodeId, long sinceEpochMillis);
+
+    long countByQrCodeId(Long qrCodeId);
+
+    long countByPackageId(Long packageId);
 }

@@ -1,6 +1,6 @@
 package jakarta.ecofarm_backend.modules.verification.dto;
 
-import jakarta.validation.constraints.Positive;
+import jakarta.ecofarm_backend.common.enums.QcRecordStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -13,11 +13,10 @@ import lombok.Setter;
 @NoArgsConstructor
 @AllArgsConstructor
 public class QcMetricInfo {
-    @Positive
-    private Double brix;
-    @Positive
-    private Double avgWeightKg;
-    private Boolean passed;
-    @Positive
+    private QcRecordStatus status;
+    private Integer sampleSize;
+    private Integer passCount;
+    private Integer failCount;
+    private String testResults;
     private Long inspectedAt;
 }

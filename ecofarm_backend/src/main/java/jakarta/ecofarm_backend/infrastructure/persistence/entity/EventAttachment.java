@@ -1,8 +1,7 @@
 package jakarta.ecofarm_backend.infrastructure.persistence.entity;
 
-import jakarta.persistence.*;
-import java.math.BigDecimal;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -18,34 +17,25 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor
 public class EventAttachment extends BaseEntity {
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = true)
-    @JoinColumn(name = "event_id", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "event_id", nullable = false, foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @JsonIgnore
     private CultivationEvent event;
 
-    @Column(name = "file_key", nullable = false)
-    private String fileKey;
+    @Column(name = "file_url", length = 1000)
+    private String fileUrl;
 
-    @Column(name = "sha256", nullable = false, length = 64)
-    private String sha256;
+    @Column(name = "file_type", length = 50)
+    private String fileType;
 
-    @Column(name = "mime_type", nullable = false)
-    private String mimeType;
+    @Column(name = "file_size")
+    private Long fileSize;
 
-    @Column(name = "captured_at")
-    private Long capturedAt;
-
-    @Column(name = "gps_lat", precision = 10, scale = 7)
-    private BigDecimal gpsLat;
-
-    @Column(name = "gps_lng", precision = 10, scale = 7)
-    private BigDecimal gpsLng;
-
-    @Column(name = "gps_accuracy_m")
-    private Double gpsAccuracyM;
+    @Column(name = "description", length = 500)
+    private String description;
 
     @Override
     public String toString() {
-        return "EventAttachment{id=" + getId() + ", fileKey='" + fileKey + "'}";
+        return "EventAttachment{id=" + getId() + ", fileUrl='" + fileUrl + "'}";
     }
 }

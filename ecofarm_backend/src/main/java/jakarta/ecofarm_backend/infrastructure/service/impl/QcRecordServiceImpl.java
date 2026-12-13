@@ -30,11 +30,6 @@ public class QcRecordServiceImpl implements QcRecordService {
     }
 
     @Override
-    public QcRecord findByClientEventId(String clientEventId) {
-        return qcRecordRepository.findByClientEventId(clientEventId);
-    }
-
-    @Override
     public QcRecord findLatestByBatchId(Long batchId) {
         return qcRecordRepository.findLatestByBatchId(batchId);
     }

@@ -20,38 +20,38 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor
 public class BatchTask extends BaseEntity {
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = true)
-    @JoinColumn(name = "batch_id", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "batch_id", nullable = false, foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @JsonIgnore
     private Batch batch;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "task_type", nullable = false, length = 50)
+    private EventType taskType;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 50)
+    @Builder.Default
+    private TaskStatus status = TaskStatus.ASSIGNED;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
     @JoinColumn(name = "worker_id", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @JsonIgnore
     private User worker;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "task_type", nullable = false)
-    private EventType taskType;
-
-    @Column(name = "note", columnDefinition = "TEXT")
-    private String note;
-
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
-    @JoinColumn(name = "assigned_by", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @JoinColumn(name = "assigned_by_user_id", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @JsonIgnore
     private User assignedBy;
 
     @Column(name = "assigned_at")
     private Long assignedAt;
 
+    @Column(name = "due_date")
+    private Long dueDate;
+
     @Column(name = "completed_at")
     private Long completedAt;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "status", nullable = false)
-    @Builder.Default
-    private TaskStatus status = TaskStatus.ASSIGNED;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
     @JoinColumn(name = "event_id", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
@@ -62,4 +62,7 @@ public class BatchTask extends BaseEntity {
     @JoinColumn(name = "completion_event_id", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @JsonIgnore
     private CultivationEvent completionEvent;
+
+    @Column(name = "description", columnDefinition = "TEXT")
+    private String description;
 }

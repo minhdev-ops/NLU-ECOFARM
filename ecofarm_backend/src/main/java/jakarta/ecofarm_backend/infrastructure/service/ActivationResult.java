@@ -10,8 +10,8 @@ public record ActivationResult(
         Batch batch,
         PackageEntity pkg,
         MerkleSnapshot snapshot,
-        String merkleRoot,
-        int leafCount,
+        String rootHash,
+        int eventCount,
         Long outboxId,
         Map<String, Object> auditDetail
 ) {}

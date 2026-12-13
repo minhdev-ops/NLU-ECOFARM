@@ -1,5 +1,6 @@
 package jakarta.ecofarm_backend.modules.catalog.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.validation.constraints.*;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -12,29 +13,36 @@ import java.math.BigDecimal;
 @NoArgsConstructor
 @Getter
 @ToString
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class VarietyRequest {
     @NotBlank(message = "Variety code must not be blank")
     @Size(max = 32, message = "Variety code must be at most 32 characters")
     private String code;
 
     @NotBlank(message = "Variety name must not be blank")
-    @Size(max = 128, message = "Variety name must be at most 128 characters")
+    @Size(max = 255, message = "Variety name must be at most 255 characters")
     private String name;
 
-    @Min(value = 1, message = "Số ngày từ thụ phấn đến thu hoạch phải lớn hơn 0")
-    @Max(value = 365, message = "Số ngày từ thụ phấn đến thu hoạch tối đa 365")
+    private String description;
+
+    @Min(value = 1, message = "Số ngày thu hoạch dự kiến phải lớn hơn 0")
+    @Max(value = 365, message = "Số ngày thu hoạch dự kiến tối đa 365 ngày")
     private Integer daysPollinationToHarvest;
 
-    @DecimalMin(value = "0", message = "Ngưỡng Brix tối thiểu phải lớn hơn hoặc bằng 0")
-    @DecimalMax(value = "30", message = "Ngưỡng Brix tối thiểu tối đa là 30")
-    @Digits(integer = 2, fraction = 1, message = "Ngưỡng Brix tối đa 1 chữ số thập phân")
+    @Min(value = 1, message = "Chu kỳ sinh trưởng phải lớn hơn 0")
+    @Max(value = 365, message = "Chu kỳ sinh trưởng tối đa 365 ngày")
+    private Integer growthCycleDays;
+
+    @DecimalMin(value = "0.0", message = "Độ Brix tối thiểu phải lớn hơn hoặc bằng 0")
+    @DecimalMax(value = "30.0", message = "Độ Brix tối đa 30.0")
     private BigDecimal minBrix;
 
-    @Min(value = 0, message = "Số ngày cách ly tối thiểu phải lớn hơn hoặc bằng 0")
-    @Max(value = 365, message = "Số ngày cách ly tối thiểu tối đa 365")
+    @Min(value = 0, message = "Số ngày cách ly phải lớn hơn hoặc bằng 0")
+    @Max(value = 180, message = "Số ngày cách ly tối đa 180 ngày")
     private Integer minIsolationDays;
 
     private Boolean active;
+
     @PositiveOrZero
     private Long version;
 }

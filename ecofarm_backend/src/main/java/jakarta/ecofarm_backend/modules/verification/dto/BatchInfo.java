@@ -15,21 +15,12 @@ public class BatchInfo {
     String batchCode;
     String status;
     String varietyName;
-    String greenhouseCode;
     String greenhouseName;
-    String sowDate;
-    String harvestDate;
-    Long activatedAt;
+    String greenhouseLocation;
+    Long startDate;
+    Long expectedHarvestDate;
+    Long actualHarvestDate;
+    Integer quantityPlanted;
     Boolean active;
     Boolean recalled;
-    Boolean publishPublic;
-
-    public BatchInfo(String batchCode, String status, String vName, String gCode, String gName, String sDate) {
-        this.batchCode = batchCode;
-        this.status = status;
-        this.varietyName = vName;
-        this.greenhouseCode = gCode;
-        this.greenhouseName = gName;
-        this.sowDate = sDate;
-    }
 }

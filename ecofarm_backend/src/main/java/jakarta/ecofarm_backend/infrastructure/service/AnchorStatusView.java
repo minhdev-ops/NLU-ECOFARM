@@ -12,8 +12,9 @@ public record AnchorStatusView(
 ) {
     public record SnapshotInfo(
             Long id,
-            String merkleRoot,
-            Integer leafCount
+            String rootHash,
+            Integer eventCount,
+            Long snapshotAt
     ) {}
 
     public record PrivateChainInfo(
@@ -24,9 +25,8 @@ public record AnchorStatusView(
     public record PublicChainInfo(
             Long id,
             Long snapshotId,
-            Integer chainId,
-            String contractAddress,
-            String txHash,
+            String chainName,
+            String blockchainTxHash,
             Long blockNumber,
             int confirmations,
             String status,

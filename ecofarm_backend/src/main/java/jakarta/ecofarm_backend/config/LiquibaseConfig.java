@@ -24,7 +24,7 @@ public class LiquibaseConfig {
     private static final Logger log = LogManager.getLogger(LiquibaseConfig.class);
 
     @Inject
-    @ConfigProperty(name = "db.url", defaultValue = "jdbc:postgresql://localhost:5432/ecofarm_db")
+    @ConfigProperty(name = "db.url", defaultValue = "jdbc:postgresql://localhost:5432/ecofarm_nlu_db")
     private String url;
 
     @Inject

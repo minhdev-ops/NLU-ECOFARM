@@ -15,7 +15,7 @@ public interface UserService {
     User save(User user);
     Optional<User> findByEmail(String email);
 
-    List<User> findActiveWorkerPage(Long lastIndex, int limit);
+    List<User> findActiveWorkerPage(String role, Long lastIndex, int limit);
     List<User> findPage(UserCriteria criteria);
 
     List<User> findAdminPage(UserAdminCriteria criteria);

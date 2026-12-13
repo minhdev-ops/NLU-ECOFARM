@@ -1,7 +1,10 @@
 package jakarta.ecofarm_backend.modules.batch.dto;
 
-import jakarta.validation.constraints.Positive;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 @Getter
 @Setter
@@ -9,17 +12,14 @@ import lombok.*;
 @AllArgsConstructor
 @NoArgsConstructor
 public class HarvestResponse {
-    @Positive
     private Long batchId;
     private String batchCode;
     private String status;
-    private String harvestDate;
-    @Positive
+    private Long actualHarvestDate;
     private Integer estimatedQuantity;
     private String area;
     private String eventHash;
     private String besuTxHash;
-    @Positive
     private Long besuBlockNumber;
     private String explorerUrl;
     private String message;

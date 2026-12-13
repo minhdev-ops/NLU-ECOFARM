@@ -275,13 +275,16 @@ public class UserFacadeImpl implements UserFacade {
     }
 
     private void writeAudit(Long actorId, String ipAddr, String action, Long entityId, Map<String, ?> detail) {
+        String userAgent = httpRequest != null ? httpRequest.getHeader("User-Agent") : null;
         auditLogService.persist(AuditLog.builder()
                 .actor(actorId != null ? userService.findById(actorId).orElse(null) : null)
                 .action(action)
-                .entity("users")
+                .entityType("users")
                 .entityId(entityId)
-                .detail(toJson(detail))
-                .ipAddr(ipAddr)
+                .changes(toJson(detail))
+                .ipAddress(ipAddr)
+                .userAgent(userAgent)
+                .timestamp(System.currentTimeMillis())
                 .build());
     }
 

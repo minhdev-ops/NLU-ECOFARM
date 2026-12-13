@@ -9,11 +9,13 @@ export interface CursorPageResponse<T> {
 export interface GreenhouseQuery {
   status?: string
   keyword?: string
+  active?: string
   lastIndex?: number
 }
 
 export interface VarietyQuery {
   keyword?: string
+  active?: string
   lastIndex?: number
 }
 
@@ -25,11 +27,12 @@ export interface CertificateQuery {
 
 export interface Greenhouse {
   id: number
-  code: string
+  code: string | null
   name: string
+  location: string | null
   gpsLat: number | null
   gpsLng: number | null
-  areaM2: number | null
+  areaSqm: number | null
   status: GreenhouseStatus
   active: boolean
   version: number
@@ -39,9 +42,10 @@ export interface Greenhouse {
 export interface GreenhouseInput {
   code: string
   name: string
+  location?: string | null
   gpsLat?: number | null
   gpsLng?: number | null
-  areaM2?: number | null
+  areaSqm?: number | null
   status?: GreenhouseStatus
   active?: boolean
   version?: number
@@ -49,9 +53,11 @@ export interface GreenhouseInput {
 
 export interface Variety {
   id: number
-  code: string
+  code: string | null
   name: string
+  description: string | null
   daysPollinationToHarvest: number | null
+  growthCycleDays: number | null
   minBrix: number | null
   minIsolationDays: number | null
   active: boolean
@@ -62,7 +68,9 @@ export interface Variety {
 export interface VarietyInput {
   code: string
   name: string
+  description?: string | null
   daysPollinationToHarvest?: number | null
+  growthCycleDays?: number | null
   minBrix?: number | null
   minIsolationDays?: number | null
   active?: boolean

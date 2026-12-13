@@ -62,13 +62,19 @@ public class OutboxEventServiceImpl implements OutboxEventService {
     }
 
     @Override
+    public int requeueFailed() {
+        return this.outboxEventRepository.requeueFailed();
+    }
+
+    @Override
     public OutboxEvent createTestOutbox(String data) {
         OutboxEvent event = OutboxEvent.builder()
                 .batchIdHash("0x" + Long.toHexString(System.currentTimeMillis()))
                 .seq(1)
-                .eventData(data)
+                .targetChain(OutboxTarget.BOTH)
+                .payload(data)
                 .status(OutboxEvent.OutboxStatus.PENDING)
-                .attempts(0)
+                .retryCount(0)
                 .build();
         this.outboxEventRepository.persist(event);
         return event;

@@ -74,14 +74,29 @@ export const useActivateBatchMutation = () => {
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ['anchor-status', variables.batchId] })
       queryClient.invalidateQueries({ queryKey: ['proof-bundle', variables.batchId] })
+      queryClient.invalidateQueries({ queryKey: ['qr-label', variables.batchId] })
+      queryClient.invalidateQueries({ queryKey: ['qr-codes', variables.batchId] })
+      queryClient.invalidateQueries({ queryKey: ['qr-codes-page', variables.batchId] })
+      queryClient.invalidateQueries({ queryKey: ['qr-export-history', variables.batchId] })
+      queryClient.invalidateQueries({ queryKey: ['batches'] })
+      queryClient.invalidateQueries({ queryKey: ['batch', variables.batchId] })
+      queryClient.invalidateQueries({ queryKey: ['exported-batches'] })
     },
   })
 }
 
 export const useExportQrMutation = () => {
+  const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ batchId, params }: { batchId: number; params?: ExportQrParams }) =>
       batchService.exportQrLabels(batchId, params).then((r) => r.data),
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['qr-label', variables.batchId] })
+      queryClient.invalidateQueries({ queryKey: ['qr-codes', variables.batchId] })
+      queryClient.invalidateQueries({ queryKey: ['qr-codes-page', variables.batchId] })
+      queryClient.invalidateQueries({ queryKey: ['qr-export-history', variables.batchId] })
+      queryClient.invalidateQueries({ queryKey: ['exported-batches'] })
+    },
   })
 }
 
@@ -92,6 +107,10 @@ export const useExtraQrMutation = () => {
       batchService.generateExtraQrCodes(batchId, data).then((r) => r.data.data),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ['anchor-status', variables.batchId] })
+      queryClient.invalidateQueries({ queryKey: ['qr-codes', variables.batchId] })
+      queryClient.invalidateQueries({ queryKey: ['qr-codes-page', variables.batchId] })
+      queryClient.invalidateQueries({ queryKey: ['qr-export-history', variables.batchId] })
+      queryClient.invalidateQueries({ queryKey: ['exported-batches'] })
     },
   })
 }

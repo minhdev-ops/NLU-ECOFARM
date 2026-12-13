@@ -2,26 +2,86 @@ package jakarta.ecofarm_backend.common.enums;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.EnumSet;
+import java.util.Set;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 class BatchStatusTest {
 
     @Test
     void fullHappyPath() {
-        assertEquals(BatchStatus.GROWING, BatchStatus.DRAFT.fire(BatchEvent.START_GROWING));
-        assertEquals(BatchStatus.QC_PASSED, BatchStatus.GROWING.fire(BatchEvent.PASS_QC));
-        assertEquals(BatchStatus.HARVESTED, BatchStatus.QC_PASSED.fire(BatchEvent.HARVEST));
-        assertEquals(BatchStatus.ANCHORING, BatchStatus.HARVESTED.fire(BatchEvent.START_ANCHORING));
-        assertEquals(BatchStatus.ACTIVE, BatchStatus.ANCHORING.fire(BatchEvent.ANCHOR_CONFIRMED));
-        assertEquals(BatchStatus.SHIPPED, BatchStatus.ACTIVE.fire(BatchEvent.SHIP));
-        assertEquals(BatchStatus.RECALLED, BatchStatus.SHIPPED.fire(BatchEvent.RECALL));
+        BatchStatus status = BatchStatus.DRAFT;
+        status = status.fire(BatchEvent.SEED);
+        assertEquals(BatchStatus.SEEDED, status);
+        status = status.fire(BatchEvent.REACH_TWO_LEAVES);
+        assertEquals(BatchStatus.TWO_LEAVES, status);
+        status = status.fire(BatchEvent.REACH_SIX_LEAVES);
+        assertEquals(BatchStatus.SIX_LEAVES, status);
+        status = status.fire(BatchEvent.TRAIN_VINE);
+        assertEquals(BatchStatus.VINE_TRAINING, status);
+        status = status.fire(BatchEvent.TOP_VINE);
+        assertEquals(BatchStatus.TOPPING, status);
+        status = status.fire(BatchEvent.SELECT_FLOWER);
+        assertEquals(BatchStatus.FLOWER_SELECTION, status);
+        status = status.fire(BatchEvent.POLLINATE);
+        assertEquals(BatchStatus.POLLINATED, status);
+        status = status.fire(BatchEvent.SELECT_FRUIT);
+        assertEquals(BatchStatus.FRUIT_SELECTION, status);
+        status = status.fire(BatchEvent.GROW_FRUIT);
+        assertEquals(BatchStatus.FRUIT_GROWING, status);
+        status = status.fire(BatchEvent.START_NETTING);
+        assertEquals(BatchStatus.NETTING, status);
+        status = status.fire(BatchEvent.START_SWEETENING);
+        assertEquals(BatchStatus.SWEETENING, status);
+        status = status.fire(BatchEvent.START_QUARANTINE);
+        assertEquals(BatchStatus.QUARANTINE, status);
+        status = status.fire(BatchEvent.START_SAMPLE_TESTING);
+        assertEquals(BatchStatus.SAMPLE_TESTING, status);
+        status = status.fire(BatchEvent.HARVEST);
+        assertEquals(BatchStatus.HARVESTED, status);
+        status = status.fire(BatchEvent.START_ANCHORING);
+        assertEquals(BatchStatus.ANCHORING, status);
+        status = status.fire(BatchEvent.ANCHOR_CONFIRMED);
+        assertEquals(BatchStatus.ACTIVE, status);
+        status = status.fire(BatchEvent.SHIP);
+        assertEquals(BatchStatus.SHIPPED, status);
+        status = status.fire(BatchEvent.RECALL);
+        assertEquals(BatchStatus.RECALLED, status);
+    }
+
+    @Test
+    void newLifecycleEventsAdvanceStages() {
+        BatchStatus status = BatchStatus.DRAFT.fire(BatchEvent.SEED);
+        status = status.fire(BatchEvent.REACH_TWO_LEAVES);
+        assertEquals(BatchStatus.TWO_LEAVES, status);
+        status = status.fire(BatchEvent.REACH_SIX_LEAVES);
+        assertEquals(BatchStatus.SIX_LEAVES, status);
+        status = status.fire(BatchEvent.TRAIN_VINE);
+        assertEquals(BatchStatus.VINE_TRAINING, status);
+        status = status.fire(BatchEvent.TOP_VINE);
+        assertEquals(BatchStatus.TOPPING, status);
+        status = status.fire(BatchEvent.SELECT_FLOWER);
+        assertEquals(BatchStatus.FLOWER_SELECTION, status);
+        status = status.fire(BatchEvent.POLLINATE);
+        status = status.fire(BatchEvent.SELECT_FRUIT);
+        assertEquals(BatchStatus.FRUIT_SELECTION, status);
+        status = status.fire(BatchEvent.GROW_FRUIT);
+        assertEquals(BatchStatus.FRUIT_GROWING, status);
+        status = status.fire(BatchEvent.START_NETTING);
+        assertEquals(BatchStatus.NETTING, status);
+        status = status.fire(BatchEvent.START_SWEETENING);
+        assertEquals(BatchStatus.SWEETENING, status);
     }
 
     @Test
     void failureAndRetryBranches() {
-        assertEquals(BatchStatus.REJECTED, BatchStatus.GROWING.fire(BatchEvent.REJECT));
-        assertEquals(BatchStatus.REJECTED, BatchStatus.QC_PASSED.fire(BatchEvent.REJECT));
-        assertEquals(BatchStatus.REJECTED, BatchStatus.HARVESTED.fire(BatchEvent.REJECT));
+        Set<BatchStatus> rejectable = EnumSet.range(BatchStatus.SEEDED, BatchStatus.HARVESTED);
+        for (BatchStatus status : rejectable) {
+            assertTrue(status.canFire(BatchEvent.REJECT), () -> status + " should allow REJECT");
+            assertEquals(BatchStatus.REJECTED, status.fire(BatchEvent.REJECT));
+        }
+        assertFalse(BatchStatus.DRAFT.canFire(BatchEvent.REJECT));
         assertEquals(BatchStatus.ANCHOR_FAILED, BatchStatus.ANCHORING.fire(BatchEvent.ANCHOR_FAILED));
         assertEquals(BatchStatus.ANCHORING, BatchStatus.ANCHOR_FAILED.fire(BatchEvent.RETRY_ANCHORING));
         assertEquals(BatchStatus.RECALLED, BatchStatus.ACTIVE.fire(BatchEvent.RECALL));
@@ -42,36 +102,26 @@ class BatchStatusTest {
             assertFalse(BatchStatus.REJECTED.canFire(event));
             assertFalse(BatchStatus.RECALLED.canFire(event));
         }
-        assertEquals(0, BatchEvent.values().length > 0 ? terminalOutgoing() : 0);
-    }
-
-    private int terminalOutgoing() {
-        int count = 0;
-        for (BatchEvent event : BatchEvent.values()) {
-            if (BatchStatus.REJECTED.canFire(event) || BatchStatus.RECALLED.canFire(event)) {
-                count++;
-            }
-        }
-        return count;
     }
 
     @Test
     void invalidFireThrows() {
         assertThrows(IllegalStateException.class, () -> BatchStatus.DRAFT.fire(BatchEvent.HARVEST));
-        assertThrows(IllegalStateException.class, () -> BatchStatus.ACTIVE.fire(BatchEvent.START_GROWING));
+        assertThrows(IllegalStateException.class, () -> BatchStatus.ACTIVE.fire(BatchEvent.SEED));
     }
 
     @Test
     void onlyPostHarvestStatusesAreLocked() {
-        assertFalse(BatchStatus.DRAFT.isLocked());
-        assertFalse(BatchStatus.GROWING.isLocked());
-        assertFalse(BatchStatus.QC_PASSED.isLocked());
-        assertFalse(BatchStatus.HARVESTED.isLocked());
-        assertFalse(BatchStatus.REJECTED.isLocked());
-        assertTrue(BatchStatus.ANCHORING.isLocked());
-        assertTrue(BatchStatus.ANCHOR_FAILED.isLocked());
-        assertTrue(BatchStatus.ACTIVE.isLocked());
-        assertTrue(BatchStatus.SHIPPED.isLocked());
-        assertTrue(BatchStatus.RECALLED.isLocked());
+        Set<BatchStatus> lockedStatuses = EnumSet.of(
+                BatchStatus.ANCHORING,
+                BatchStatus.ANCHOR_FAILED,
+                BatchStatus.ACTIVE,
+                BatchStatus.SHIPPED,
+                BatchStatus.RECALLED
+        );
+        for (BatchStatus status : BatchStatus.values()) {
+            assertEquals(lockedStatuses.contains(status), status.isLocked(),
+                    () -> "Unexpected locked flag for " + status);
+        }
     }
 }

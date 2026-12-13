@@ -24,19 +24,23 @@ public class EventResponse {
     private String status;
     private String reviewStatus;
     private Map<String, Object> data;
+    private String notes;
     @Size(max = 66)
     private String eventHash;
+    private String prevHash;
+    private String merkleProof;
     @Positive
     private Long recordedById;
     @Size(max = 255)
     private String recordedByName;
-
     private Long occurredAt;
     private Long recordedAt;
-    @Size(max = 64)
-    private String clientEventId;
+    @Positive
+    private Long reviewedById;
+    private Long reviewedAt;
     @Positive
     private Long amendsEventId;
+    private String amendReason;
     @Size(max = 64)
     private String batchCode;
     @Positive
@@ -48,7 +52,5 @@ public class EventResponse {
     @Positive
     private Long assignerId;
     private Boolean assignerActive;
-    private String rejectReason;
-    private String amendReason;
-    private String amendNote;
+    private Long taskId;
 }

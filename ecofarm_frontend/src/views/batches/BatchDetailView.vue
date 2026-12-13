@@ -8,13 +8,22 @@ import SoftBadge from '@/components/common/SoftBadge.vue'
 import TaskList from '@/components/batch/TaskList.vue'
 import EventTimeline from '@/components/batch/EventTimeline.vue'
 import QrCodeListModal from '@/components/batch/QrCodeListModal.vue'
-import { useBatchQuery, useDeleteBatchMutation, useUpdateBatchMutation } from '@/composables/useBatches'
+import {
+  useBatchQuery,
+  useDeleteBatchMutation,
+  useTransitionBatchStatusMutation,
+  useUpdateBatchMutation,
+} from '@/composables/useBatches'
 import { useBatchShipmentsQuery } from '@/composables/useShipments'
 import { useAssignedWorkersStore, useUserStore, useWorkerLookupStore } from '@/stores'
 import {
-  ALLOWED_NEXT,
+  BATCH_EVENT_LABELS,
+  CULTIVATION_STAGES,
   STATUS_META,
+  dateInputToEpochMs,
+  epochMsToDateInput,
   formatDate,
+  type BatchEvent,
   type BatchStatus,
   type Problem,
   type WorkerSummary,
@@ -127,8 +136,14 @@ const problem = computed(() => error.value as (Error & { status?: number } & Par
 const errorStatus = computed(() => problem.value?.status ?? 0)
 const locked = computed(() => data.value?.locked ?? false)
 const statusMeta = computed(() => (data.value ? STATUS_META[data.value.status] : null))
-const nextStatuses = computed<BatchStatus[]>(() =>
-  data.value ? (ALLOWED_NEXT[data.value.status] ?? []) : [],
+const forwardNextEvent = computed<BatchEvent | null>(
+  () => data.value?.allowedNextEvents?.find((ev) => ev !== 'REJECT') ?? null,
+)
+const canRejectBatch = computed(() => data.value?.allowedNextEvents?.includes('REJECT') ?? false)
+const canOpenQc = computed(
+  () =>
+    canViewQc.value &&
+    (data.value?.status === 'QUARANTINE' || data.value?.status === 'SAMPLE_TESTING'),
 )
 
 const logOpen = ref(true)
@@ -210,15 +225,51 @@ const confirmRemove = async () => {
 }
 
 const showEdit = ref(false)
-const editSowDate = ref('')
+const editStartDate = ref('')
+const editExpectedHarvestDate = ref('')
+const editQuantityPlanted = ref('')
+const editNotes = ref('')
 const editError = ref('')
 const showDelete = ref(false)
 const deleteError = ref('')
 const updateMutation = useUpdateBatchMutation(id)
 const deleteMutation = useDeleteBatchMutation()
+const transitionMutation = useTransitionBatchStatusMutation(id)
+
+const showTransition = ref(false)
+const transitionEvent = ref<BatchEvent | null>(null)
+const transitionNotes = ref('')
+const transitionError = ref('')
+
+const openTransition = (event: BatchEvent) => {
+  transitionEvent.value = event
+  transitionNotes.value = ''
+  transitionError.value = ''
+  showTransition.value = true
+}
+
+const confirmTransition = () => {
+  if (!transitionEvent.value) return
+  transitionError.value = ''
+  transitionMutation.mutate(
+    { event: transitionEvent.value, notes: transitionNotes.value.trim() || undefined },
+    {
+      onSuccess: () => {
+        showTransition.value = false
+        transitionEvent.value = null
+      },
+      onError: (err) => {
+        transitionError.value = describeProblem(err, 'Chuyển giai đoạn thất bại.')
+      },
+    },
+  )
+}
 
 const openEdit = () => {
-  editSowDate.value = data.value?.sowDate?.slice(0, 10) ?? ''
+  editStartDate.value = epochMsToDateInput(data.value?.startDate)
+  editExpectedHarvestDate.value = epochMsToDateInput(data.value?.expectedHarvestDate)
+  editQuantityPlanted.value = data.value?.quantityPlanted != null ? String(data.value.quantityPlanted) : ''
+  editNotes.value = data.value?.notes ?? ''
   editError.value = ''
   showEdit.value = true
 }
@@ -226,8 +277,15 @@ const openEdit = () => {
 const submitEdit = () => {
   if (!data.value) return
   editError.value = ''
+  const qty = Number(editQuantityPlanted.value)
   updateMutation.mutate(
-    { sowDate: editSowDate.value, version: data.value.version },
+    {
+      startDate: dateInputToEpochMs(editStartDate.value),
+      expectedHarvestDate: dateInputToEpochMs(editExpectedHarvestDate.value),
+      quantityPlanted: Number.isFinite(qty) && qty > 0 ? Math.trunc(qty) : null,
+      notes: editNotes.value.trim() || null,
+      version: data.value.version,
+    },
     {
       onSuccess: () => (showEdit.value = false),
       onError: (err) => (editError.value = describeProblem(err, 'Cập nhật lô thất bại.')),
@@ -263,21 +321,32 @@ const confirmDelete = () => {
 
 const stages: { key: BatchStatus; label: string }[] = [
   { key: 'DRAFT', label: 'Nháp' },
-  { key: 'GROWING', label: 'Canh tác' },
+  { key: 'SEEDED', label: 'Canh tác' },
+  { key: 'QUARANTINE', label: 'Cách ly' },
+  { key: 'SAMPLE_TESTING', label: 'Kiểm định' },
   { key: 'HARVESTED', label: 'Thu hoạch' },
-  { key: 'QC_PASSED', label: 'Kiểm định' },
-  { key: 'ANCHORING', label: 'Neo chuỗi' },
   { key: 'ACTIVE', label: 'Kích hoạt' },
 ]
 
 const stageIndex: Record<BatchStatus, number> = {
   DRAFT: 0,
-  GROWING: 1,
-  HARVESTED: 2,
-  QC_PASSED: 3,
+  SEEDED: 1,
+  TWO_LEAVES: 1,
+  SIX_LEAVES: 1,
+  VINE_TRAINING: 1,
+  TOPPING: 1,
+  FLOWER_SELECTION: 1,
+  POLLINATED: 1,
+  FRUIT_SELECTION: 1,
+  FRUIT_GROWING: 1,
+  NETTING: 1,
+  SWEETENING: 1,
+  QUARANTINE: 2,
+  SAMPLE_TESTING: 3,
+  HARVESTED: 4,
   REJECTED: 3,
-  ANCHORING: 4,
-  ANCHOR_FAILED: 4,
+  ANCHORING: 5,
+  ANCHOR_FAILED: 5,
   ACTIVE: 5,
   SHIPPED: 5,
   RECALLED: 5,
@@ -291,6 +360,16 @@ const stageState = (index: number) => {
   return 'todo'
 }
 
+const growthStages = CULTIVATION_STAGES.slice(1, -3)
+const growthIndex = computed(() =>
+  data.value ? CULTIVATION_STAGES.indexOf(data.value.status) - 1 : -1,
+)
+const currentGrowthStage = computed(() =>
+  data.value && growthIndex.value >= 0 && growthIndex.value < growthStages.length
+    ? STATUS_META[data.value.status].label
+    : null,
+)
+
 /** Ngày gắn với mốc — chỉ trả về khi có dữ liệu thật, không bịa mốc trống. */
 const stageDate = (key: BatchStatus): string => {
   if (!data.value) return ''
@@ -298,12 +377,12 @@ const stageDate = (key: BatchStatus): string => {
   switch (key) {
     case 'DRAFT':
       return toIsoDate(b.createdAt) ? fmt(b.createdAt) : ''
-    case 'GROWING':
-      return toIsoDate(b.sowDate) ? fmt(b.sowDate) : ''
+    case 'SEEDED':
+      return toIsoDate(b.startDate) ? fmt(b.startDate) : ''
     case 'HARVESTED':
-      return toIsoDate(b.harvestDate) ? fmt(b.harvestDate) : ''
+      return toIsoDate(b.actualHarvestDate) ? fmt(b.actualHarvestDate) : ''
     case 'ACTIVE':
-      return toIsoDate(b.activatedAt) ? fmt(b.activatedAt) : ''
+      return toIsoDate(b.updatedAt) ? fmt(b.updatedAt) : ''
     default:
       return ''
   }
@@ -311,9 +390,11 @@ const stageDate = (key: BatchStatus): string => {
 
 const DAY_MS = 86_400_000
 
-/** Backend trả LocalDateTime dạng mảng [y, m, d, h, mi, s, ns] (Jackson), không phải
- *  chuỗi ISO — dùng formatDate trực tiếp sẽ nổ "iso.slice(...).split is not a function". */
 const toIsoDate = (value: unknown): string | null => {
+  if (typeof value === 'number') {
+    const iso = epochMsToDateInput(value)
+    return iso || null
+  }
   if (typeof value === 'string' && value.length >= 10) return value.slice(0, 10)
   if (Array.isArray(value) && value.length >= 3) {
     const [y, m, d] = value as number[]
@@ -335,13 +416,13 @@ const startOfDay = (iso: string) => {
 const daysBetween = (from: string, to: string) =>
   Math.round((startOfDay(to) - startOfDay(from)) / DAY_MS)
 
-/** Số ngày đã canh tác: từ xuống giống tới thu hoạch thực tế (hoặc hôm nay). */
+/** Số ngày đã canh tác: từ ngày bắt đầu tới thu hoạch thực tế (hoặc hôm nay). */
 const cultivationDays = computed(() => {
   const b = data.value
-  const sow = toIsoDate(b?.sowDate)
-  if (!sow) return null
-  const endIso = toIsoDate(b?.harvestDate) ?? new Date().toISOString().slice(0, 10)
-  const days = daysBetween(sow, endIso)
+  const start = toIsoDate(b?.startDate)
+  if (!start) return null
+  const endIso = toIsoDate(b?.actualHarvestDate) ?? new Date().toISOString().slice(0, 10)
+  const days = daysBetween(start, endIso)
   return days >= 0 ? days : null
 })
 
@@ -349,7 +430,7 @@ const cultivationDays = computed(() => {
 const harvestCountdown = computed(() => {
   const b = data.value
   const expected = toIsoDate(b?.expectedHarvestDate)
-  if (!expected || b?.harvestDate) return null
+  if (!expected || b?.actualHarvestDate) return null
   return daysBetween(new Date().toISOString().slice(0, 10), expected)
 })
 
@@ -426,7 +507,7 @@ const traceable = computed(() =>
               <SoftBadge v-if="statusMeta" :variant="statusMeta.tone" :label="statusMeta.label" />
               <span class="bdt-chip">
                 <FontAwesomeIcon icon="warehouse" aria-hidden="true" />
-                {{ data.greenhouseCode }} — {{ data.greenhouseName }}
+                {{ data.greenhouseName }}
               </span>
               <span class="bdt-chip bdt-chip--variety">
                 <FontAwesomeIcon icon="seedling" aria-hidden="true" />
@@ -440,6 +521,23 @@ const traceable = computed(() =>
 
           <div class="bdt-hero__actions">
             <BButton
+              v-if="isEngineer && !locked && forwardNextEvent"
+              size="sm"
+              variant="success"
+              @click="openTransition(forwardNextEvent)"
+            >
+              <FontAwesomeIcon icon="arrow-right" aria-hidden="true" />
+              {{ BATCH_EVENT_LABELS[forwardNextEvent] }}
+            </BButton>
+            <BButton
+              v-if="canOpenQc"
+              size="sm"
+              variant="outline-primary"
+              @click="router.push({ name: 'batch-qc', params: { id } })"
+            >
+              <FontAwesomeIcon icon="clipboard-check" aria-hidden="true" /> Kiểm định &amp; thu hoạch
+            </BButton>
+            <BButton
               v-if="(isEngineer || isFarmer) && !locked"
               size="sm"
               variant="primary"
@@ -449,6 +547,14 @@ const traceable = computed(() =>
             </BButton>
             <BButton v-if="isEngineer && !locked" size="sm" variant="outline-secondary" @click="openEdit">
               <FontAwesomeIcon icon="pen-to-square" aria-hidden="true" /> Sửa lô
+            </BButton>
+            <BButton
+              v-if="isEngineer && !locked && canRejectBatch"
+              size="sm"
+              variant="outline-danger"
+              @click="openTransition('REJECT')"
+            >
+              <FontAwesomeIcon icon="ban" aria-hidden="true" /> Hủy lô
             </BButton>
             <BButton
               v-if="isEngineer && data.status === 'DRAFT'"
@@ -475,14 +581,27 @@ const traceable = computed(() =>
               <FontAwesomeIcon v-if="stageState(index) === 'done'" icon="check" />
             </span>
             <span class="bdt-steps__label">{{ stage.label }}</span>
+            <span v-if="stage.key === 'SEEDED' && currentGrowthStage" class="bdt-steps__sub">
+              {{ currentGrowthStage }}
+              <button
+                v-if="(isEngineer || isFarmer) && !locked"
+                type="button"
+                class="bdt-steps__quick"
+                aria-label="Ghi nhật ký nhanh"
+                title="Ghi nhật ký"
+                @click.stop="router.push({ name: 'batch-log', params: { id } })"
+              >
+                <FontAwesomeIcon icon="plus" aria-hidden="true" />
+              </button>
+            </span>
             <span class="bdt-steps__date">{{ stageDate(stage.key) }}</span>
           </li>
         </ol>
 
         <dl class="bdt-facts">
           <div class="bdt-facts__cell">
-            <dt>Xuống giống</dt>
-            <dd>{{ fmt(data.sowDate) }}</dd>
+            <dt>Ngày bắt đầu</dt>
+            <dd>{{ fmt(data.startDate) }}</dd>
           </div>
           <div class="bdt-facts__cell">
             <dt>Thụ phấn</dt>
@@ -506,8 +625,13 @@ const traceable = computed(() =>
             </dd>
           </div>
           <div class="bdt-facts__cell bdt-facts__cell--metric">
-            <dt>Nhật ký</dt>
-            <dd>{{ data.eventCount }} sự kiện</dd>
+            <dt>Nhật ký / Cây trồng</dt>
+            <dd>
+              {{ data.eventCount }} sự kiện
+              <span v-if="data.quantityPlanted" class="bdt-facts__hint">
+                {{ data.quantityPlanted.toLocaleString('vi-VN') }} cây
+              </span>
+            </dd>
           </div>
         </dl>
       </section>
@@ -547,7 +671,7 @@ const traceable = computed(() =>
               </BButton>
             </div>
             <div v-show="logOpen" class="ef-panel__body log-scroll">
-              <EventTimeline :batch-id="id" />
+              <EventTimeline :batch-id="id" :locked="locked" />
             </div>
           </section>
 
@@ -603,8 +727,8 @@ const traceable = computed(() =>
             <div class="ef-panel__body">
               <div class="ef-kv-list">
                 <div class="ef-kv">
-                  <dt>Thời điểm kích hoạt</dt>
-                  <dd>{{ fmt(data.activatedAt) }}</dd>
+                  <dt>Ngày thu hoạch thực tế</dt>
+                  <dd>{{ fmt(data.actualHarvestDate) }}</dd>
                 </div>
                 <div class="ef-kv">
                   <dt>Mã lô trên tem</dt>
@@ -810,12 +934,61 @@ const traceable = computed(() =>
 
     <BModal v-model="showEdit" title="Sửa lô" centered>
       <BAlert v-if="editError" variant="danger">{{ editError }}</BAlert>
-      <span class="form-label d-block">Ngày xuống giống</span>
-      <EfDatePicker id="edit-sow" v-model="editSowDate" label="ngày xuống giống" />
+      <div class="d-flex flex-column gap-3">
+        <div>
+          <span class="form-label d-block">Ngày bắt đầu</span>
+          <EfDatePicker id="edit-start" v-model="editStartDate" label="ngày bắt đầu" />
+        </div>
+        <div>
+          <span class="form-label d-block">Ngày thu hoạch dự kiến</span>
+          <EfDatePicker id="edit-expected-harvest" v-model="editExpectedHarvestDate" label="ngày thu hoạch dự kiến" />
+        </div>
+        <div>
+          <label class="form-label" for="edit-qty">Số lượng cây trồng</label>
+          <BFormInput id="edit-qty" v-model="editQuantityPlanted" type="number" min="1" />
+        </div>
+        <div>
+          <label class="form-label" for="edit-notes">Ghi chú</label>
+          <BFormTextarea id="edit-notes" v-model="editNotes" rows="2" />
+        </div>
+      </div>
       <template #footer>
         <BButton variant="outline-secondary" @click="showEdit = false">Hủy</BButton>
         <BButton variant="primary" :disabled="updateMutation.isPending.value" @click="submitEdit">
           {{ updateMutation.isPending.value ? 'Đang lưu...' : 'Lưu' }}
+        </BButton>
+      </template>
+    </BModal>
+
+    <BModal
+      v-model="showTransition"
+      :title="transitionEvent === 'REJECT' ? 'Hủy / Loại lô canh tác' : 'Chuyển giai đoạn canh tác'"
+      centered
+    >
+      <BAlert v-if="transitionError" variant="danger">{{ transitionError }}</BAlert>
+      <p v-if="transitionEvent" class="mb-3">
+        Xác nhận thực hiện <strong>{{ BATCH_EVENT_LABELS[transitionEvent] }}</strong> cho lô
+        <strong>{{ data?.batchCode }}</strong>?
+      </p>
+      <div>
+        <label class="form-label" for="transition-notes">Ghi chú</label>
+        <BFormTextarea
+          id="transition-notes"
+          v-model="transitionNotes"
+          rows="2"
+          placeholder="Ghi chú chuyển giai đoạn (tuỳ chọn)"
+        />
+      </div>
+      <template #footer>
+        <BButton variant="outline-secondary" :disabled="transitionMutation.isPending.value" @click="showTransition = false">
+          Hủy
+        </BButton>
+        <BButton
+          :variant="transitionEvent === 'REJECT' ? 'danger' : 'primary'"
+          :disabled="transitionMutation.isPending.value"
+          @click="confirmTransition"
+        >
+          {{ transitionMutation.isPending.value ? 'Đang xử lý...' : 'Xác nhận' }}
         </BButton>
       </template>
     </BModal>
@@ -1295,5 +1468,41 @@ const traceable = computed(() =>
 .bdt-history__meta {
   font-size: var(--fs-xs);
   color: var(--ink-600);
+}
+
+.bdt-steps__sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--color-primary-teal-hover);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.bdt-steps__quick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--color-primary-teal) 35%, transparent);
+  border-radius: var(--radius-full);
+  background: var(--color-primary-teal-soft);
+  color: var(--color-primary-teal-hover);
+  font-size: 9px;
+  cursor: pointer;
+}
+
+.bdt-steps__quick:hover {
+  background: var(--color-primary-teal);
+  color: var(--color-text-inverse);
+}
+
+.bdt-steps__quick:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
 }
 </style>

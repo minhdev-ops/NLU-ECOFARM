@@ -27,24 +27,25 @@ import org.junit.jupiter.api.Test;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
-import java.time.LocalDate;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class CatalogActiveUpdateTest {
     private final ObjectMapper mapper = new ObjectMapper();
     private final Greenhouse greenhouse = Greenhouse.builder()
-            .id(1L).code("GH-1").name("Greenhouse").status(GreenhouseStatus.ACTIVE).version(3L).build();
+            .id(1L).code("GH-01").name("Greenhouse").location("Zone A").status(GreenhouseStatus.ACTIVE).version(3L).build();
     private final Variety variety = Variety.builder()
-            .id(2L).code("VAR-1").name("Variety").version(3L).build();
+            .id(2L).code("VAR-01").name("Variety").description("Melon")
+            .daysPollinationToHarvest(45).growthCycleDays(75)
+            .minBrix(new java.math.BigDecimal("14.0")).minIsolationDays(15)
+            .version(3L).build();
     private final Certificate certificate = Certificate.builder()
-            .id(4L).greenhouse(greenhouse).certType("VIETGAP").certNo("CERT-1")
-            .validFrom(LocalDate.of(2026, 1, 1)).validTo(LocalDate.of(2027, 1, 1))
-            .fileKey("certificate.pdf").version(3L).build();
+            .id(4L).greenhouse(greenhouse).certificateType("VIETGAP").issuer("MARD")
+            .issueDate(1_700_000_000_000L).expiryDate(1_800_000_000_000L)
+            .certificateUrl("https://cdn.ecofarm.vn/certificate.pdf").version(3L).build();
     private final GreenhouseFacadeImpl greenhouseFacade = new GreenhouseFacadeImpl();
     private final VarietyFacadeImpl varietyFacade = new VarietyFacadeImpl();
     private final CertificateFacadeImpl certificateFacade = new CertificateFacadeImpl();
-    private boolean duplicateCertificate;
     private int saves;
 
     CatalogActiveUpdateTest() throws Exception {
@@ -54,21 +55,20 @@ class CatalogActiveUpdateTest {
         variety.getBatches().add(batch);
         GreenhouseRepository greenhouseRepository = proxy(GreenhouseRepository.class, (p, method, args) -> switch (method.getName()) {
             case "findById" -> greenhouse.getId().equals(args[0]) ? greenhouse : null;
-            case "existsByCode", "existsByCodeAndIdNot" -> false;
+            case "existsByCode", "existsByCodeAndIdNot", "existsByName", "existsByNameAndIdNot" -> false;
             case "countBatches", "countCertificates" -> 1L;
             case "save" -> { saves++; yield args[0]; }
             default -> throw new AssertionError("Unexpected repository call: " + method.getName());
         });
         VarietyService varietyService = proxy(VarietyService.class, (p, method, args) -> switch (method.getName()) {
             case "findById" -> variety.getId().equals(args[0]) ? variety : null;
-            case "existsByCode", "existsByCodeAndIdNot" -> false;
+            case "existsByCode", "existsByCodeAndIdNot", "existsByName", "existsByNameAndIdNot" -> false;
             case "countBatches" -> 1L;
             case "save" -> { saves++; yield args[0]; }
             default -> throw new AssertionError("Unexpected service call: " + method.getName());
         });
         CertificateRepository certificateRepository = proxy(CertificateRepository.class, (p, method, args) -> switch (method.getName()) {
             case "findById" -> certificate.getId().equals(args[0]) ? certificate : null;
-            case "existsByCertNo", "existsByCertNoAndIdNot" -> duplicateCertificate;
             case "save" -> { saves++; yield args[0]; }
             default -> throw new AssertionError("Unexpected repository call: " + method.getName());
         });
@@ -88,8 +88,8 @@ class CatalogActiveUpdateTest {
             for (Field field : facade.getDeclaredFields()) {
                 if (field.isAnnotationPresent(jakarta.inject.Inject.class)) {
                     assertTrue(field.getType() == GreenhouseService.class
-                            || field.getType() == VarietyService.class
-                            || field.getType() == CertificateService.class,
+                                    || field.getType() == VarietyService.class
+                                    || field.getType() == CertificateService.class,
                             facade.getSimpleName() + "." + field.getName() + " must inject a service");
                 }
             }
@@ -167,13 +167,9 @@ class CatalogActiveUpdateTest {
     }
 
     @Test
-    void certificateRejectsDuplicateNumberAndInvalidDates() throws Exception {
+    void certificateRejectsInvalidDates() throws Exception {
         CertificateRequest request = certificateRequest(false);
-        duplicateCertificate = true;
-        assertEquals(ErrorCode.CERT_NO_EXISTS.getCode(),
-                assertThrows(ConflictException.class, () -> certificateFacade.updateCertificate(4L, request)).getCode());
-        duplicateCertificate = false;
-        inject(request, "validTo", "2025-01-01");
+        inject(request, "expiryDate", 1_600_000_000_000L);
         assertEquals(ErrorCode.INVALID_DATE.getCode(),
                 assertThrows(ConflictException.class, () -> certificateFacade.updateCertificate(4L, request)).getCode());
         assertTrue(certificate.isActive());
@@ -184,27 +180,51 @@ class CatalogActiveUpdateTest {
     void certificateCanBeEditedWhenItsGreenhouseIsSoftDeleted() throws Exception {
         greenhouse.setActive(false);
         CertificateRequest request = certificateRequest(false);
-        inject(request, "certNo", " CERT-EDITED ");
+        inject(request, "issuer", " NEW-ISSUER ");
         var response = certificateFacade.updateCertificate(4L, request).getData();
-        assertEquals("CERT-EDITED", response.getCertNo());
-        assertEquals("certificate.pdf", response.getFileKey());
+        assertEquals("NEW-ISSUER", response.getIssuer());
+        assertEquals("https://cdn.ecofarm.vn/certificate.pdf", response.getCertificateUrl());
         assertEquals(1L, response.getGreenhouseId());
         assertFalse(response.getActive());
     }
 
+    @Test
+    void codeIsLockedWhenBatchesReferenceCatalogItem() throws Exception {
+        GreenhouseRequest gh = mapper.readValue(
+                "{\"code\":\"GH-NEW\",\"name\":\"Greenhouse\",\"location\":\"Zone A\",\"status\":\"ACTIVE\",\"version\":3}",
+                GreenhouseRequest.class);
+        VarietyRequest va = mapper.readValue(
+                "{\"code\":\"VAR-NEW\",\"name\":\"Variety\",\"daysPollinationToHarvest\":45,\"minBrix\":14.0,\"minIsolationDays\":15,\"version\":3}",
+                VarietyRequest.class);
+        assertEquals(ErrorCode.CATALOG_CODE_LOCKED.getCode(),
+                assertThrows(ConflictException.class, () -> greenhouseFacade.updateGreenhouse(1L, gh)).getCode());
+        assertEquals(ErrorCode.CATALOG_CODE_LOCKED.getCode(),
+                assertThrows(ConflictException.class, () -> varietyFacade.updateVariety(2L, va)).getCode());
+        assertEquals(0, saves);
+    }
+
+    @Test
+    void varietyMapsExtendedFields() throws Exception {
+        var created = varietyFacade.createVariety(varietyRequest(null)).getData();
+        assertEquals("VAR-01", created.getCode());
+        assertEquals(45, created.getDaysPollinationToHarvest());
+        assertEquals(new java.math.BigDecimal("14.0"), created.getMinBrix());
+        assertEquals(15, created.getMinIsolationDays());
+    }
+
     private GreenhouseRequest greenhouseRequest(Boolean active) throws Exception {
-        return mapper.readValue("{\"code\":\"GH-1\",\"name\":\"Greenhouse\",\"status\":\"ACTIVE\",\"version\":3"
+        return mapper.readValue("{\"code\":\"GH-01\",\"name\":\"Greenhouse\",\"location\":\"Zone A\",\"gpsLat\":10.87,\"gpsLng\":106.79,\"status\":\"ACTIVE\",\"version\":3"
                 + activeField(active) + "}", GreenhouseRequest.class);
     }
 
     private VarietyRequest varietyRequest(Boolean active) throws Exception {
-        return mapper.readValue("{\"code\":\"VAR-1\",\"name\":\"Variety\",\"version\":3"
+        return mapper.readValue("{\"code\":\"VAR-01\",\"name\":\"Variety\",\"description\":\"Melon\",\"daysPollinationToHarvest\":45,\"growthCycleDays\":75,\"minBrix\":14.0,\"minIsolationDays\":15,\"version\":3"
                 + activeField(active) + "}", VarietyRequest.class);
     }
 
     private CertificateRequest certificateRequest(Boolean active) throws Exception {
-        return mapper.readValue("{\"greenhouseId\":1,\"certType\":\"VIETGAP\",\"certNo\":\"CERT-1\","
-                + "\"validFrom\":\"2026-01-01\",\"validTo\":\"2027-01-01\",\"fileKey\":\"certificate.pdf\",\"version\":3"
+        return mapper.readValue("{\"greenhouseId\":1,\"certificateType\":\"VIETGAP\",\"issuer\":\"MARD\","
+                + "\"issueDate\":1700000000000,\"expiryDate\":1800000000000,\"certificateUrl\":\"https://cdn.ecofarm.vn/certificate.pdf\",\"version\":3"
                 + activeField(active) + "}", CertificateRequest.class);
     }
 

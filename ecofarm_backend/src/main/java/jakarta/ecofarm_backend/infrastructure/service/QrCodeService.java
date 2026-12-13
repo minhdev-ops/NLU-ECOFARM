@@ -14,7 +14,7 @@ public interface QrCodeService {
 
     boolean existsByCode(String code);
 
-    List<QrCode> findByPackageIdOrderBySerialAsc(Long packageId, Integer fromSerial, Integer toSerial);
+    List<QrCode> findByPackageIdOrderByIdAsc(Long packageId);
 
     int countByPackageId(Long packageId);
 }

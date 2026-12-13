@@ -6,16 +6,15 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.time.LocalDate;
-
 @Getter
 @Setter
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 public class CertificateData {
-    private String certType;
-    private String certNo;
-    private LocalDate validFrom;
-    private LocalDate validTo;
+    private String certificateType;
+    private String issuer;
+    private Long issueDate;
+    private Long expiryDate;
+    private String certificateUrl;
 }

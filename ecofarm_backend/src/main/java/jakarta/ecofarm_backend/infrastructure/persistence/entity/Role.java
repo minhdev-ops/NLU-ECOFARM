@@ -8,13 +8,14 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 @Entity
-@Table(name = "roles")
+@Table(name = "roles", uniqueConstraints = @UniqueConstraint(name = "uk_roles_role_name", columnNames = "role_name"))
 @Getter
 @SuperBuilder
 @AllArgsConstructor
 @NoArgsConstructor
 public class Role extends BaseEntity {
-    @Column(name = "role_name", nullable = false, unique = true)
+
+    @Column(name = "role_name", nullable = false, unique = true, length = 50)
     @Enumerated(value = EnumType.STRING)
     private RoleEnum roleName;
 }

@@ -1,14 +1,11 @@
 package jakarta.ecofarm_backend.modules.auth;
 
-import jakarta.annotation.PostConstruct;
-import jakarta.ecofarm_backend.common.constant.SecurityConstant;
 import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
-import jakarta.ecofarm_backend.common.util.CookieBuilderUtil;
-import jakarta.ecofarm_backend.infrastructure.service.JwtService;
 import jakarta.ecofarm_backend.modules.auth.dto.ChangePasswordRequest;
 import jakarta.ecofarm_backend.modules.auth.dto.ForgotPasswordRequest;
 import jakarta.ecofarm_backend.modules.auth.dto.LoginRequest;
 import jakarta.ecofarm_backend.modules.auth.dto.ProfileResponse;
+import jakarta.ecofarm_backend.modules.auth.dto.ResendActivationRequest;
 import jakarta.ecofarm_backend.modules.auth.dto.SignupRequest;
 import jakarta.ecofarm_backend.modules.auth.facade.AuthFacade;
 import jakarta.inject.Inject;
@@ -16,12 +13,10 @@ import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 import java.net.URI;
-import java.util.Map;
 
 @Path("/v1/auths")
 @Tag(name = "Authentication", description = "Xác thực và phân quyền")
@@ -58,6 +53,12 @@ public class AuthResource {
     @Path("/sign-up")
     public BaseResponse<Boolean> signup(@Valid SignupRequest request) {
         return this.authFacade.signup(request);
+    }
+
+    @POST
+    @Path("/resend-activation")
+    public BaseResponse<Boolean> resendActivation(@Valid ResendActivationRequest request) {
+        return this.authFacade.resendActivation(request);
     }
 
     @GET

@@ -118,8 +118,22 @@ const applyInterceptors = (instance: AxiosInstance) => {
         redirectToLogin()
       }
 
+      let errorBody: unknown = error.response?.data
+      if (errorBody instanceof Blob && (!errorBody.type || errorBody.type.includes('json') || errorBody.type.includes('text'))) {
+        try {
+          const text = await errorBody.text()
+          try {
+            errorBody = JSON.parse(text)
+          } catch {
+            errorBody = text
+          }
+        } catch {
+          // Ignore blob read failure and fall back to status message
+        }
+      }
+
       const message = extractErrorMessage(
-        error.response?.data,
+        errorBody,
         error.message || 'An unexpected error occurred',
       )
 

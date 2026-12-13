@@ -16,25 +16,36 @@ const props = withDefaults(
   { labels: false, size: 'sm' },
 )
 
-const STAGES: { key: BatchStatus; label: string }[] = [
+const STAGES: { key: string; label: string }[] = [
   { key: 'DRAFT', label: 'Nháp' },
-  { key: 'GROWING', label: 'Canh tác' },
+  { key: 'SEEDED', label: 'Canh tác' },
+  { key: 'QUARANTINE', label: 'Cách ly' },
+  { key: 'SAMPLE_TESTING', label: 'Kiểm định' },
   { key: 'HARVESTED', label: 'Thu hoạch' },
-  { key: 'QC_PASSED', label: 'Kiểm định' },
-  { key: 'ANCHORING', label: 'Neo chuỗi' },
   { key: 'ACTIVE', label: 'Kích hoạt' },
 ]
 
 const INDEX: Record<string, number> = {
   DRAFT: 0,
-  GROWING: 1,
-  HARVESTED: 2,
-  QC_PASSED: 3,
-  ANCHORING: 4,
+  SEEDED: 1,
+  TWO_LEAVES: 1,
+  SIX_LEAVES: 1,
+  VINE_TRAINING: 1,
+  TOPPING: 1,
+  FLOWER_SELECTION: 1,
+  POLLINATED: 1,
+  FRUIT_SELECTION: 1,
+  FRUIT_GROWING: 1,
+  NETTING: 1,
+  SWEETENING: 1,
+  QUARANTINE: 2,
+  SAMPLE_TESTING: 3,
+  HARVESTED: 4,
+  ANCHORING: 5,
   ACTIVE: 5,
   SHIPPED: 5,
   REJECTED: 3,
-  ANCHOR_FAILED: 4,
+  ANCHOR_FAILED: 5,
   RECALLED: 5,
 }
 

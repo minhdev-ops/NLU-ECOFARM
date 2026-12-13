@@ -50,13 +50,14 @@ const anchorHint = (batch: Batch): { hint: string; hintTone: Row['hintTone'] } =
   if (status === 'ACTIVE') return { hint: 'Đã neo xong', hintTone: 'ok' }
   if (status === 'ANCHORING') return { hint: 'Đang neo', hintTone: 'ok' }
   if (status === 'ANCHOR_FAILED') return { hint: 'Neo lỗi — neo lại', hintTone: 'warn' }
-  if (status === 'QC_PASSED' || status === 'HARVESTED') {
-    return batch.harvestDate
+  if (status === 'HARVESTED') {
+    return batch.actualHarvestDate
       ? { hint: 'Sẵn sàng neo', hintTone: 'ok' }
       : { hint: 'Thiếu ngày thu hoạch', hintTone: 'warn' }
   }
   if (status === 'SHIPPED' || status === 'RECALLED') return { hint: 'Đã xuất kho', hintTone: 'muted' }
-  return { hint: 'Chưa đạt kiểm định', hintTone: 'warn' }
+  if (status === 'SAMPLE_TESTING') return { hint: 'Đang kiểm định — chưa thu hoạch', hintTone: 'warn' }
+  return { hint: 'Chưa thu hoạch', hintTone: 'warn' }
 }
 
 const rows = computed<Row[]>(() =>

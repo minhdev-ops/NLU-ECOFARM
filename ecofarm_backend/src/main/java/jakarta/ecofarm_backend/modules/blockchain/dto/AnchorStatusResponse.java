@@ -33,8 +33,9 @@ public class AnchorStatusResponse {
     public static class SnapshotInfo {
         @Positive
         Long id;
-        String merkleRoot;
+        String rootHash;
         @Positive
-        Integer leafCount;
+        Integer eventCount;
+        Long snapshotAt;
     }
 }

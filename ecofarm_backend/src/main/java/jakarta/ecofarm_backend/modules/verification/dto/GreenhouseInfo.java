@@ -12,7 +12,6 @@ import lombok.Setter;
 @NoArgsConstructor
 @AllArgsConstructor
 public class GreenhouseInfo {
-
-    private String code;
     private String name;
+    private String location;
 }

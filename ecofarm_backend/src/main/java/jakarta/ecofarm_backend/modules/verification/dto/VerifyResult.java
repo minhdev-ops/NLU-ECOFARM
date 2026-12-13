@@ -4,11 +4,13 @@ import jakarta.validation.constraints.Positive;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 @Setter
 @Getter
 @Builder
+@NoArgsConstructor
 @AllArgsConstructor
 public class VerifyResult {
     String code;
@@ -16,17 +18,13 @@ public class VerifyResult {
     String storedRoot;
     String computedRoot;
     String onChainRoot;
-    String txHash;
+    String blockchainTxHash;
     @Positive
     Long blockNumber;
     @Positive
     Long anchoredAt;
     String explorerUrl;
-    String signature;
-    String signatureAlg;
-    String chain;
-    Integer chainId;
-    String contractAddress;
+    String chainName;
     Integer confirmations;
     Integer requiredConfirmations;
     Long snapshotId;
@@ -34,21 +32,4 @@ public class VerifyResult {
     @Positive
     long checkedAt;
     String message;
-
-    public VerifyResult() {}
-
-    public VerifyResult(String result, String cr, String ocr, String tx, Long bn, Long att,
-                        String explorerUrl, Boolean rec, long ct, String message) {
-        this.result = result;
-        this.computedRoot = cr;
-        this.onChainRoot = ocr;
-        this.txHash = tx;
-        this.blockNumber = bn;
-        this.anchoredAt = att;
-        this.explorerUrl = explorerUrl;
-        this.recalled = rec;
-        this.checkedAt = ct;
-        this.message = message;
-    }
-
 }

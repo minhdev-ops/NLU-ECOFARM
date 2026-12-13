@@ -20,4 +20,6 @@ public class ProofVerificationRequest {
     private String expectedRoot;
     private String contractAddress;
     private Integer chainId;
+    private String batchCode;
+    private String batchIdHash;
 }

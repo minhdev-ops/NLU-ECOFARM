@@ -15,7 +15,7 @@ public class QrExportHistoryResponse {
     private Long actorId;
     private String actorName;
     private Long packageId;
-    private String detail;
-    private String ipAddr;
-    private Long createdAt;
+    private String changes;
+    private String ipAddress;
+    private Long timestamp;
 }

@@ -5,7 +5,13 @@ import SoftBadge from '@/components/common/SoftBadge.vue'
 import StageRail from '@/components/common/StageRail.vue'
 import EfFocusStrip from '@/components/common/EfFocusStrip.vue'
 import { useMyBatchesQuery } from '@/composables/useBatches'
-import { STATUS_META, formatDate, type Batch, type BatchStatus } from '@/api/types/batch'
+import {
+  STATUS_META,
+  formatDate,
+  isCultivatingStatus,
+  type Batch,
+  type BatchStatus,
+} from '@/api/types/batch'
 
 /**
  * Trang "Lô của tôi" của công nhân.
@@ -33,14 +39,15 @@ const openLog = (batch: Batch) => {
 /* ------------------------------------------------------------ tìm & lọc */
 
 const keyword = ref('')
-const statusFilter = ref<BatchStatus | 'ALL'>('ALL')
+const statusFilter = ref<BatchStatus | 'ALL' | 'CULTIVATING'>('ALL')
 
 /** Nhóm trạng thái để lọc — chỉ hiện nút cho trạng thái thật sự có trong danh sách. */
-const FILTER_GROUPS: { key: BatchStatus | 'ALL'; label: string }[] = [
+const FILTER_GROUPS: { key: BatchStatus | 'ALL' | 'CULTIVATING'; label: string }[] = [
   { key: 'ALL', label: 'Tất cả' },
-  { key: 'GROWING', label: 'Đang canh tác' },
+  { key: 'CULTIVATING', label: 'Đang canh tác' },
+  { key: 'QUARANTINE', label: 'Cách ly (PHI)' },
+  { key: 'SAMPLE_TESTING', label: 'Lấy mẫu & QC' },
   { key: 'HARVESTED', label: 'Đã thu hoạch' },
-  { key: 'QC_PASSED', label: 'Đạt kiểm định' },
   { key: 'ACTIVE', label: 'Đã kích hoạt' },
   { key: 'SHIPPED', label: 'Đã xuất kho' },
   { key: 'DRAFT', label: 'Nháp' },
@@ -48,15 +55,24 @@ const FILTER_GROUPS: { key: BatchStatus | 'ALL'; label: string }[] = [
 
 const availableStatuses = computed(() => {
   const present = new Set(batches.value.map((batch) => batch.status))
-  return FILTER_GROUPS.filter((group) => group.key === 'ALL' || present.has(group.key as BatchStatus))
+  const hasCultivating = batches.value.some((batch) => isCultivatingStatus(batch.status))
+  return FILTER_GROUPS.filter((group) => {
+    if (group.key === 'ALL') return true
+    if (group.key === 'CULTIVATING') return hasCultivating
+    return present.has(group.key as BatchStatus)
+  })
 })
 
 const filtered = computed(() => {
   const term = keyword.value.trim().toLowerCase()
   return batches.value.filter((batch) => {
-    if (statusFilter.value !== 'ALL' && batch.status !== statusFilter.value) return false
+    if (statusFilter.value === 'CULTIVATING') {
+      if (!isCultivatingStatus(batch.status)) return false
+    } else if (statusFilter.value !== 'ALL' && batch.status !== statusFilter.value) {
+      return false
+    }
     if (!term) return true
-    return `${batch.batchCode} ${batch.greenhouseName} ${batch.greenhouseCode} ${batch.varietyName}`
+    return `${batch.batchCode} ${batch.greenhouseName} ${batch.varietyName}`
       .toLowerCase()
       .includes(term)
   })
@@ -85,10 +101,10 @@ const soonHarvest = computed(() => {
 const focus = computed(() => {
   const total = batches.value.length
   const draft = batches.value.filter((b) => b.status === 'DRAFT').length
-  const growing = batches.value.filter((b) => b.status === 'GROWING').length
-  // Ba con số phải cộng lại đúng bằng tổng: trước đây "Đã xong" chỉ đếm ACTIVE/SHIPPED
-  // nên một công nhân toàn lô đã kiểm định sẽ thấy 20 lô mà cả ba ô đều 0.
-  const afterHarvest = total - draft - growing
+  const cultivating = batches.value.filter(
+    (b) => isCultivatingStatus(b.status) || b.status === 'QUARANTINE' || b.status === 'SAMPLE_TESTING',
+  ).length
+  const afterHarvest = total - draft - cultivating
   return {
     leadLabel: 'Lô tôi phụ trách',
     leadValue: String(total),
@@ -97,19 +113,19 @@ const focus = computed(() => {
       : 'được kỹ sư phân công',
     tone: 'agri' as const,
     items: [
-      { label: 'Đang canh tác', value: String(growing) },
+      { label: 'Đang canh tác', value: String(cultivating) },
       { label: 'Còn nháp', value: String(draft) },
       { label: 'Đã qua thu hoạch', value: String(afterHarvest) },
     ],
   }
 })
 
-/** Một dòng ngày cho thẻ lô: gieo → dự kiến thu hoạch. */
+/** Một dòng ngày cho thẻ lô: bắt đầu → dự kiến thu hoạch. */
 const dateLine = (batch: Batch): string => {
-  const sow = batch.sowDate ? formatDate(batch.sowDate) : null
+  const start = batch.startDate ? formatDate(batch.startDate) : null
   const harvest = batch.expectedHarvestDate ? formatDate(batch.expectedHarvestDate) : null
-  if (sow && harvest) return `Gieo ${sow} · Thu hoạch dự kiến ${harvest}`
-  if (sow) return `Gieo ${sow}`
+  if (start && harvest) return `Bắt đầu ${start} · Thu hoạch dự kiến ${harvest}`
+  if (start) return `Bắt đầu ${start}`
   if (harvest) return `Thu hoạch dự kiến ${harvest}`
   return 'Chưa có ngày'
 }

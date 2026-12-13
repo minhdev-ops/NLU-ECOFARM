@@ -17,6 +17,8 @@ const NETWORK = /network error|failed to fetch|load failed|timeout|timed out|eco
 const CREDENTIALS =
   /\b401\b|unauthori[sz]ed|invalid credentials|bad credentials|incorrect.{0,20}(email|password)|sai.{0,20}(email|mật khẩu)|mật khẩu không đúng|tài khoản không tồn tại/i
 
+const INACTIVE_ACCOUNT = /must be activated|require_active_user|chưa được kích hoạt/i
+
 const DUPLICATE = /duplicate|already exists|already registered|đã tồn tại|đã được đăng ký|\b409\b/i
 
 const FALLBACKS: Record<AuthErrorContext, string> = {
@@ -44,6 +46,9 @@ export const authErrorMessage = (error: unknown, context: AuthErrorContext): str
 
   if (NETWORK.test(message)) return NETWORK_DOWN
   if (TECHNICAL.test(message)) return SERVICE_DOWN
+  if (INACTIVE_ACCOUNT.test(message)) {
+    return 'Tài khoản chưa được kích hoạt. Vui lòng kiểm tra email hoặc gửi lại liên kết kích hoạt.'
+  }
   if (CREDENTIALS.test(message)) {
     return context === 'login'
       ? FALLBACKS.login

@@ -16,6 +16,9 @@ import java.util.Optional;
 @Stateless
 public class CultivationEventRepositoryImpl implements CultivationEventRepository {
 
+    private static final String UNANCHORED_CONDITION =
+            "e.merkleProof is null and (e.reviewStatus is null or e.reviewStatus <> :rejectedStatus)";
+
     @PersistenceContext
     private EntityManager em;
 
@@ -149,43 +152,36 @@ public class CultivationEventRepositoryImpl implements CultivationEventRepositor
     }
 
     @Override
-    public Optional<CultivationEvent> findByClientEventId(String clientEventId) {
-        List<CultivationEvent> rows = em.createQuery(
-                "select distinct e from CultivationEvent e left join fetch e.batch left join fetch e.batch.greenhouse left join fetch e.recordedBy where e.clientEventId = :clientEventId",
-                CultivationEvent.class).setParameter("clientEventId", clientEventId).getResultList();
-        return rows.stream().findFirst();
-    }
-
-    @Override
     public List<CultivationEvent> findUnanchoredByBatchIdOrderBySeqAsc(Long batchId) {
         return em.createQuery(
-                        "select e from CultivationEvent e where e.batch.id = :batchId and (e.isActive is null or e.isActive = true) and e.status = :status and (e.anchored is null or e.anchored = false) order by e.seq asc, e.id asc",
+                        "select e from CultivationEvent e where e.batch.id = :batchId and (e.isActive is null or e.isActive = true) and e.status = :status and "
+                                + UNANCHORED_CONDITION + " order by e.seq asc, e.id asc",
                         CultivationEvent.class)
                 .setParameter("batchId", batchId)
                 .setParameter("status", EventChainStatus.CONFIRMED)
+                .setParameter("rejectedStatus", EventReviewStatus.REJECTED)
                 .getResultList();
-    }
-
-    @Override
-    public List<CultivationEvent> findByBatchIdAndAnchoredFalseOrderBySeqAsc(Long batchId) {
-        return findUnanchoredByBatchIdOrderBySeqAsc(batchId);
     }
 
     @Override
     public List<CultivationEvent> findUnanchoredConfirmedEvents() {
         return em.createQuery(
-                        "select e from CultivationEvent e where (e.isActive is null or e.isActive = true) and e.status = :status and (e.anchored is null or e.anchored = false) order by e.batch.id asc, e.seq asc, e.id asc",
+                        "select e from CultivationEvent e where (e.isActive is null or e.isActive = true) and e.status = :status and "
+                                + UNANCHORED_CONDITION + " order by e.batch.id asc, e.seq asc, e.id asc",
                         CultivationEvent.class)
                 .setParameter("status", EventChainStatus.CONFIRMED)
+                .setParameter("rejectedStatus", EventReviewStatus.REJECTED)
                 .getResultList();
     }
 
     @Override
     public List<Long> findBatchIdsWithUnanchoredEvents() {
         return em.createQuery(
-                        "select distinct e.batch.id from CultivationEvent e where (e.isActive is null or e.isActive = true) and e.status = :status and (e.anchored is null or e.anchored = false) and e.batch.id is not null",
+                        "select distinct e.batch.id from CultivationEvent e where (e.isActive is null or e.isActive = true) and e.status = :status and "
+                                + UNANCHORED_CONDITION + " and e.batch.id is not null",
                         Long.class)
                 .setParameter("status", EventChainStatus.CONFIRMED)
+                .setParameter("rejectedStatus", EventReviewStatus.REJECTED)
                 .getResultList();
     }
 
@@ -195,6 +191,20 @@ public class CultivationEventRepositoryImpl implements CultivationEventRepositor
                         "select e from CultivationEvent e where e.batch.id = :batchId and (e.isActive is null or e.isActive = true) order by e.seq desc, e.id desc",
                         CultivationEvent.class)
                 .setParameter("batchId", batchId)
+                .setMaxResults(1)
+                .getResultList();
+        return rows.stream().findFirst();
+    }
+
+    @Override
+    public Optional<CultivationEvent> findLatestAmendment(Long originalEventId) {
+        List<CultivationEvent> rows = em.createQuery(
+                        "select e from CultivationEvent e where e.amendsEvent.id = :originalEventId and "
+                                + "(e.isActive is null or e.isActive = true) and (e.status is null or e.status <> :supersededStatus)"
+                                + " order by e.id desc",
+                        CultivationEvent.class)
+                .setParameter("originalEventId", originalEventId)
+                .setParameter("supersededStatus", EventChainStatus.SUPERSEDED)
                 .setMaxResults(1)
                 .getResultList();
         return rows.stream().findFirst();

@@ -18,7 +18,7 @@ public class ActivateResponse {
     private PackageResponse packageInfo;
 
     private Long snapshotId;
-    private String merkleRoot;
-    private Integer leafCount;
+    private String rootHash;
+    private Integer eventCount;
     private String statusUrl;
 }

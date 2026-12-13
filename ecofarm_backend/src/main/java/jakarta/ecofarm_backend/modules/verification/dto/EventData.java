@@ -7,6 +7,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.util.List;
+
 @Getter
 @Setter
 @Builder
@@ -20,7 +22,14 @@ public class EventData {
     @Positive
     private Long recordedAt;
     private String eventHash;
+    private String prevHash;
     private String actorRef;
+    private String actorName;
+    private String notes;
+    private String eventData;
+    private String besuTxHash;
+    private Long besuBlockNumber;
+    private List<String> merkleProof;
 
     public EventData(Integer seq, String eventType, String status, Long recordedAt, String eventHash, Long recordedById) {
         this.seq = seq;

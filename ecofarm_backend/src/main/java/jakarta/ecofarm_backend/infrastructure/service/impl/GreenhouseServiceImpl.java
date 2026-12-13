@@ -47,6 +47,16 @@ public class GreenhouseServiceImpl implements GreenhouseService {
     }
 
     @Override
+    public Boolean existsByName(String name) {
+        return this.greenhouseRepository.existsByName(name);
+    }
+
+    @Override
+    public Boolean existsByNameAndIdNot(String name, Long id) {
+        return this.greenhouseRepository.existsByNameAndIdNot(name, id);
+    }
+
+    @Override
     public Long countBatches(Long greenhouseId) {
         return this.greenhouseRepository.countBatches(greenhouseId);
     }

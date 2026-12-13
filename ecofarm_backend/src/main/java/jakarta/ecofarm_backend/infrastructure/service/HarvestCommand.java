@@ -5,8 +5,7 @@ public record HarvestCommand(
         Long harvestedAt,
         Integer estimatedQuantity,
         String area,
-        String note,
-        String clientEventId,
+        String notes,
         Long actorId,
         String clientIp
 ) {}

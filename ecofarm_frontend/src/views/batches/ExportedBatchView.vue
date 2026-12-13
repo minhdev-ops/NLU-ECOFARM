@@ -292,7 +292,7 @@ const openHistory = (row: ExportedBatch) => {
                   >
                     {{ row.batchCode }}
                   </RouterLink>
-                  <div class="small text-body-secondary">{{ formatDate(row.harvestDate) }}</div>
+                  <div class="small text-body-secondary">{{ formatDate(row.actualHarvestDate) }}</div>
                 </td>
                 <td>
                   {{ row.greenhouseName }}
@@ -302,7 +302,7 @@ const openHistory = (row: ExportedBatch) => {
                   {{ row.qrPrinted }}/{{ row.qrTotal }} đã in
                   <div class="small text-body-secondary">{{ row.qrGenerated }} chưa in</div>
                 </td>
-                <td class="text-end">{{ row.reprintTotal }}</td>
+                <td class="text-end">{{ row.reprintTotal ?? 0 }}</td>
                 <td>
                   <span :title="anchorMeta(row).title">
                     <SoftBadge :variant="anchorMeta(row).tone" :label="anchorMeta(row).label" />

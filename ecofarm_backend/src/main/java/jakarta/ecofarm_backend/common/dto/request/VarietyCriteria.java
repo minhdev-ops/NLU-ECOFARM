@@ -20,12 +20,26 @@ public class VarietyCriteria extends BaseCriteria {
     @QueryParam("keyword")
     private String keyword;
 
+    @QueryParam("active")
+    private String active;
+
     @QueryParam("lastIndex")
     @Positive
     private Long lastId;
 
     public Optional<String> getKeywordFilter() {
         return Optional.ofNullable(keyword).filter(value -> !value.isBlank());
+    }
+
+    public String getActiveMode() {
+        if (active == null || active.isBlank()) {
+            return "true";
+        }
+        String normalized = active.trim().toLowerCase();
+        return switch (normalized) {
+            case "all", "false", "true" -> normalized;
+            default -> "true";
+        };
     }
 
     public Optional<Long> getLastIdFilter() {

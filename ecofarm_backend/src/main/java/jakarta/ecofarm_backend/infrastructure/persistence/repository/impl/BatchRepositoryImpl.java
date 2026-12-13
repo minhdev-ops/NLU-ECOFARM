@@ -1,6 +1,8 @@
 package jakarta.ecofarm_backend.infrastructure.persistence.repository.impl;
 
 import jakarta.ecofarm_backend.common.dto.request.PageCriteria;
+import jakarta.ecofarm_backend.common.enums.BatchStatus;
+import jakarta.ecofarm_backend.common.enums.EventChainStatus;
 import jakarta.ecofarm_backend.common.enums.EventType;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Batch;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.BatchAssignment;
@@ -30,7 +32,7 @@ public class BatchRepositoryImpl implements BatchRepository {
     }
 
     private void bindFilters(TypedQuery<?> query, PageCriteria criteria) {
-        criteria.getStatusFilter().ifPresent(value -> query.setParameter("status", value.name()));
+        criteria.getStatusFilter().ifPresent(value -> query.setParameter("status", value));
         criteria.getGreenhouseFilter().ifPresent(value -> query.setParameter("greenhouseId", value));
         criteria.getBatchCodeKeywordFilter()
                 .ifPresent(value -> query.setParameter("batchCodeKeyword", "%" + value.trim().toLowerCase() + "%"));
@@ -46,11 +48,12 @@ public class BatchRepositoryImpl implements BatchRepository {
                 WHERE (b.isActive IS NULL OR b.isActive = true)
                 """);
         appendFilters(jpql, criteria);
-        jpql.append(" AND (:lastIndex IS NULL OR b.id < :lastIndex) ORDER BY b.id DESC");
+        criteria.getLastIndexFilter().ifPresent(value -> jpql.append(" AND b.id < :lastIndex"));
+        jpql.append(" ORDER BY b.id DESC");
 
         TypedQuery<Batch> query = em.createQuery(jpql.toString(), Batch.class);
         bindFilters(query, criteria);
-        query.setParameter("lastIndex", criteria.getLastIndexFilter().orElse(null));
+        criteria.getLastIndexFilter().ifPresent(value -> query.setParameter("lastIndex", value));
         query.setMaxResults(PageCriteria.LENGTH + 1);
         return query.getResultList();
     }
@@ -85,17 +88,24 @@ public class BatchRepositoryImpl implements BatchRepository {
                 LEFT JOIN FETCH b.greenhouse
                 LEFT JOIN FETCH b.variety
                 WHERE (b.isActive IS NULL OR b.isActive = true)
-                  AND b.status IN ('ACTIVE', 'SHIPPED')
+                  AND b.status IN :statuses
                 """);
         boolean hasKeyword = batchCodeKeyword != null && !batchCodeKeyword.isBlank();
         if (hasKeyword) {
             jpql.append(" AND LOWER(b.batchCode) LIKE :batchCodeKeyword");
         }
-        jpql.append(" AND (:lastIndex IS NULL OR b.id < :lastIndex) ORDER BY b.id DESC");
+        boolean hasLastIndex = lastIndex != null && lastIndex > 0;
+        if (hasLastIndex) {
+            jpql.append(" AND b.id < :lastIndex");
+        }
+        jpql.append(" ORDER BY b.id DESC");
 
         TypedQuery<Batch> query = em.createQuery(jpql.toString(), Batch.class)
-                .setParameter("lastIndex", lastIndex)
+                .setParameter("statuses", List.of(BatchStatus.ACTIVE, BatchStatus.SHIPPED))
                 .setMaxResults(limit + 1);
+        if (hasLastIndex) {
+            query.setParameter("lastIndex", lastIndex);
+        }
         if (hasKeyword) {
             query.setParameter("batchCodeKeyword", "%" + batchCodeKeyword.trim().toLowerCase() + "%");
         }
@@ -154,11 +164,12 @@ public class BatchRepositoryImpl implements BatchRepository {
         TypedQuery<Long> query = em.createQuery("""
                 SELECT MIN(e.recordedAt) FROM CultivationEvent e
                 WHERE e.batch.id = :batchId AND e.eventType = :eventType
-                  AND (e.status IS NULL OR e.status IN ('CONFIRMED', 'SUPERSEDED'))
+                  AND (e.status IS NULL OR e.status IN :chainStatuses)
                   AND (e.isActive IS NULL OR e.isActive = true)
                 """, Long.class);
         query.setParameter("batchId", batchId);
         query.setParameter("eventType", EventType.POLLINATION);
+        query.setParameter("chainStatuses", List.of(EventChainStatus.CONFIRMED, EventChainStatus.SUPERSEDED));
         return query.getSingleResult();
     }
 
@@ -171,12 +182,13 @@ public class BatchRepositoryImpl implements BatchRepository {
         TypedQuery<Object[]> query = em.createQuery("""
                 SELECT e.batch.id, MIN(e.recordedAt) FROM CultivationEvent e
                 WHERE e.batch.id IN :batchIds AND e.eventType = :eventType
-                  AND (e.status IS NULL OR e.status IN ('CONFIRMED', 'SUPERSEDED'))
+                  AND (e.status IS NULL OR e.status IN :chainStatuses)
                   AND (e.isActive IS NULL OR e.isActive = true)
                 GROUP BY e.batch.id
                 """, Object[].class);
         query.setParameter("batchIds", batchIds);
         query.setParameter("eventType", EventType.POLLINATION);
+        query.setParameter("chainStatuses", List.of(EventChainStatus.CONFIRMED, EventChainStatus.SUPERSEDED));
         for (Object[] row : query.getResultList()) {
             result.put((Long) row[0], (Long) row[1]);
         }

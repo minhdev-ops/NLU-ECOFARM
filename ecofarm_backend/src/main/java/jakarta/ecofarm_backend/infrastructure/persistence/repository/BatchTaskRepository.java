@@ -12,5 +12,11 @@ public interface BatchTaskRepository {
 
     Optional<BatchTask> findById(Long id);
 
+    Optional<BatchTask> findByCompletionEventId(Long completionEventId);
+
+    boolean existsByCompletionEventId(Long completionEventId);
+
     List<BatchTask> findPageByBatchId(Long batchId, Long workerId, Long lastIndex, TaskStatus status, int limit);
+
+    List<BatchTask> findByBatchAndStatus(Long batchId, TaskStatus status);
 }

@@ -66,7 +66,7 @@ const tasksOpen = ref(true)
             <SoftBadge v-if="statusMeta" :variant="statusMeta.tone" :label="statusMeta.label" />
           </div>
           <p class="ef-page-sub">
-            {{ data.varietyName }} · <span class="ef-nowrap">{{ data.greenhouseCode }}</span>
+            {{ data.varietyName }} · <span class="ef-nowrap">{{ data.greenhouseName }}</span>
           </p>
         </div>
 
@@ -104,17 +104,15 @@ const tasksOpen = ref(true)
           <div class="ef-meta">
             <div>
               <div class="ef-meta__label">Nhà màng</div>
-              <div class="ef-meta__value">
-                <span class="ef-nowrap">{{ data.greenhouseCode }}</span> · {{ data.greenhouseName }}
-              </div>
+              <div class="ef-meta__value">{{ data.greenhouseName }}</div>
             </div>
             <div>
               <div class="ef-meta__label">Giống</div>
               <div class="ef-meta__value">{{ data.varietyName }}</div>
             </div>
             <div>
-              <div class="ef-meta__label">Ngày xuống giống</div>
-              <div class="ef-meta__value">{{ formatDate(data.sowDate) }}</div>
+              <div class="ef-meta__label">Ngày bắt đầu</div>
+              <div class="ef-meta__value">{{ formatDate(data.startDate) }}</div>
             </div>
             <div>
               <div class="ef-meta__label">Ngày thụ phấn</div>
@@ -126,7 +124,7 @@ const tasksOpen = ref(true)
             </div>
             <div>
               <div class="ef-meta__label">Ngày thu hoạch thực tế</div>
-              <div class="ef-meta__value">{{ formatDate(data.harvestDate) }}</div>
+              <div class="ef-meta__value">{{ formatDate(data.actualHarvestDate) }}</div>
             </div>
             <div>
               <div class="ef-meta__label">Số sự kiện</div>
@@ -161,7 +159,7 @@ const tasksOpen = ref(true)
         </div>
         <div v-show="logOpen" class="ef-panel__body log-scroll">
           <!-- Màn hình nhỏ chỉ cần vài dòng gần nhất; xem đầy đủ ở trang ghi nhật ký. -->
-          <EventTimeline :batch-id="id" :limit="5" />
+          <EventTimeline :batch-id="id" :limit="5" :locked="locked" />
           <RouterLink
             :to="{ name: 'batch-log', params: { id } }"
             class="bdt-seeall"

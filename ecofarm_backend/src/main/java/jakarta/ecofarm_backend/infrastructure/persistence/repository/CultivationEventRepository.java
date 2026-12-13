@@ -13,8 +13,6 @@ public interface CultivationEventRepository {
 
     List<CultivationEvent> findUnanchoredByBatchIdOrderBySeqAsc(Long batchId);
 
-    List<CultivationEvent> findByBatchIdAndAnchoredFalseOrderBySeqAsc(Long batchId);
-
     List<CultivationEvent> findUnanchoredConfirmedEvents();
 
     List<Long> findBatchIdsWithUnanchoredEvents();
@@ -31,5 +29,5 @@ public interface CultivationEventRepository {
 
     Optional<CultivationEvent> findById(Long id);
 
-    Optional<CultivationEvent> findByClientEventId(String clientEventId);
+    Optional<CultivationEvent> findLatestAmendment(Long originalEventId);
 }

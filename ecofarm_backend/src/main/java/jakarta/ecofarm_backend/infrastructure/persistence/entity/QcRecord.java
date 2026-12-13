@@ -1,9 +1,9 @@
 package jakarta.ecofarm_backend.infrastructure.persistence.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.ecofarm_backend.common.enums.QcEvent;
 import jakarta.ecofarm_backend.common.enums.QcRecordStatus;
 import jakarta.persistence.*;
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -20,73 +20,46 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor
 public class QcRecord extends BaseEntity {
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = true)
-    @JoinColumn(name = "batch_id", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "batch_id", nullable = false, foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @JsonIgnore
     private Batch batch;
 
-    @Column(name = "brix")
-    private Double brix;
-
-    @Column(name = "avg_weight_kg")
-    private Double avgWeightKg;
-
-    @Column(name = "passed")
-    private Boolean passed;
-
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
-    @JoinColumn(name = "inspected_by", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @JoinColumn(name = "inspected_by_user_id", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @JsonIgnore
     private User inspectedByUser;
 
     @Column(name = "inspected_at")
     private Long inspectedAt;
 
-    @Column(name = "attempt_number")
-    private Integer attemptNumber;
-
-    @Column(name = "failure_reason")
-    private String failureReason;
-
-    @Column(name = "deficit_days")
-    private Integer deficitDays;
-
-    @Column(name = "sample_brix", columnDefinition = "TEXT")
-    private String sampleBrix;
-
-    @Column(name = "sample_weights", columnDefinition = "TEXT")
-    private String sampleWeights;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "status")
-    @Setter(AccessLevel.NONE)
-    private QcRecordStatus status;
-
-    @Column(name = "admin_decision")
-    private String adminDecision;
-
-    @Column(name = "admin_note", columnDefinition = "TEXT")
-    private String adminNote;
-
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
-    @JoinColumn(name = "reviewed_by", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @JoinColumn(name = "reviewed_by_user_id", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @JsonIgnore
     private User reviewedByUser;
 
     @Column(name = "reviewed_at")
     private Long reviewedAt;
 
-    @Column(name = "client_event_id")
-    private String clientEventId;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 50)
+    @Setter(AccessLevel.NONE)
+    private QcRecordStatus status;
 
-    @Column(name = "photo_hashes", columnDefinition = "TEXT")
-    private String photoHashes;
+    @Column(name = "sample_size")
+    private Integer sampleSize;
 
-    @Column(name = "system_suggested_passed")
-    private Boolean systemSuggestedPassed;
+    @Column(name = "pass_count")
+    private Integer passCount;
 
-    @Column(name = "criteria_evaluation", columnDefinition = "TEXT")
-    private String criteriaEvaluation;
+    @Column(name = "fail_count")
+    private Integer failCount;
+
+    @Column(name = "test_results", columnDefinition = "TEXT")
+    private String testResults;
+
+    @Column(name = "notes", columnDefinition = "TEXT")
+    private String notes;
 
     public QcRecordStatus fire(QcEvent event) {
         if (status == null) {
@@ -107,6 +80,6 @@ public class QcRecord extends BaseEntity {
 
     @Override
     public String toString() {
-        return "QcRecord{id=" + getId() + ", brix=" + brix + ", passed=" + passed + "}";
+        return "QcRecord{id=" + getId() + ", status=" + status + ", sampleSize=" + sampleSize + "}";
     }
 }

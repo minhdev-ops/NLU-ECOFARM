@@ -90,7 +90,7 @@ const statusFilterItems = [
 ]
 const greenhouseFilterItems = computed(() => [
   { value: '', label: 'Tất cả nhà màng' },
-  ...(greenhouseOptions.value ?? []).map((gh) => ({ value: gh.id, label: gh.code })),
+  ...(greenhouseOptions.value ?? []).map((gh) => ({ value: gh.id, label: gh.name })),
 ])
 const typeOptions = Object.entries(EVENT_TYPE_LABELS) as [EventType, string][]
 const sortOptions: { value: string; label: string }[] = [

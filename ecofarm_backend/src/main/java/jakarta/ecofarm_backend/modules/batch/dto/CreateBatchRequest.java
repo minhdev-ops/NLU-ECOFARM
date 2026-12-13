@@ -1,6 +1,7 @@
 package jakarta.ecofarm_backend.modules.batch.dto;
 
-import jakarta.validation.constraints.*;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -20,7 +21,15 @@ public class CreateBatchRequest {
     @Positive(message = "Invalid variety id")
     private Long varietyId;
 
-    @NotBlank(message = "Sow date must not be blank")
-    @Pattern(regexp = "\\d{4}-\\d{2}-\\d{2}", message = "Ngày gieo phải có dạng yyyy-MM-dd")
-    private String sowDate;
+    @NotNull(message = "Ngày bắt đầu không được trống")
+    @Positive(message = "Invalid start date")
+    private Long startDate;
+
+    @Positive(message = "Invalid expected harvest date")
+    private Long expectedHarvestDate;
+
+    @Positive(message = "Số lượng trồng phải là số nguyên dương")
+    private Integer quantityPlanted;
+
+    private String notes;
 }

@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import jakarta.ecofarm_backend.common.util.BlockchainPayloadUtil;
 import jakarta.ecofarm_backend.config.BlockchainConfig;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -84,7 +85,7 @@ public class PolygonClient implements BlockchainClient {
         }
         long nonce = nonceResp.getTransactionCount().longValueExact();
         BigInteger gasPrice = fetchGasPrice();
-        BigInteger gasLimit = BigInteger.valueOf(100_000L);
+        BigInteger gasLimit = calculateRawGasLimit(payload);
         RawTransaction raw = RawTransaction.createTransaction(BigInteger.valueOf(nonce), gasPrice, gasLimit, credentials.getAddress(), BigInteger.ZERO, Numeric.toHexString(payload));
 
         long chainId = config.getPublicChainId().longValue();
@@ -101,7 +102,7 @@ public class PolygonClient implements BlockchainClient {
         return txHash;
     }
 
-    private String encodeAnchorRoot(String data) {
+    String encodeAnchorRoot(String data) {
         JsonNode node;
         try {
             node = MAPPER.readTree(data);
@@ -112,19 +113,27 @@ public class PolygonClient implements BlockchainClient {
             throw new IllegalArgumentException("Invalid JSON payload for anchorRoot: expected object");
         }
 
-        String batchId = textOrNull(node, "batchId");
-        String root = textOrNull(node, "root");
-        Long fromSeq = longOrNull(node, "fromSeq");
-        Long toSeq = longOrNull(node, "toSeq");
-        Long count = longOrNull(node, "count");
+        String batchId = firstNonBlankText(node, "batchId", "batchIdHash");
+        String root = firstNonBlankText(node, "root", "rootHash", "merkleRoot");
+        Long count = firstLongOrNull(node, "count", "eventCount");
+        Long fromSeq = firstLongOrNull(node, "fromSeq");
+        Long toSeq = firstLongOrNull(node, "toSeq");
+        if (fromSeq == null && count != null && count > 0) {
+            fromSeq = 1L;
+        }
+        if (toSeq == null && count != null && count > 0) {
+            toSeq = count;
+        }
 
         if (batchId == null || root == null || fromSeq == null || toSeq == null || count == null) {
             throw new IllegalArgumentException("Missing required fields in anchorRoot payload");
         }
 
+        String fnName = node.path("update").asBoolean(false) ? "updateRoot" : "anchorRoot";
+
         try {
             Function function = new Function(
-                    "anchorRoot",
+                    fnName,
                     List.of(
                             new Bytes32(Numeric.hexStringToByteArray(normalizeHash(batchId, "batchId"))),
                             new Bytes32(Numeric.hexStringToByteArray(normalizeHash(root, "root"))),
@@ -137,8 +146,28 @@ public class PolygonClient implements BlockchainClient {
         } catch (IllegalArgumentException e) {
             throw e;
         } catch (Exception e) {
-            throw new IllegalArgumentException("Failed to encode anchorRoot function: " + e.getMessage(), e);
+            throw new IllegalArgumentException("Failed to encode " + fnName + " function: " + e.getMessage(), e);
         }
+    }
+
+    private static String firstNonBlankText(JsonNode node, String... fields) {
+        for (String field : fields) {
+            String value = textOrNull(node, field);
+            if (value != null) {
+                return value;
+            }
+        }
+        return null;
+    }
+
+    private static Long firstLongOrNull(JsonNode node, String... fields) {
+        for (String field : fields) {
+            Long value = longOrNull(node, field);
+            if (value != null) {
+                return value;
+            }
+        }
+        return null;
     }
 
     private static String textOrNull(JsonNode node, String field) {
@@ -219,9 +248,30 @@ public class PolygonClient implements BlockchainClient {
         if (receiptResp.getTransactionReceipt().isEmpty()) {
             return 0;
         }
-        long minedAt = receiptResp.getTransactionReceipt().get().getBlockNumber().longValueExact();
+        TransactionReceipt receipt = receiptResp.getTransactionReceipt().get();
+        if ("0x0".equalsIgnoreCase(receipt.getStatus())) {
+            return -1;
+        }
+        long minedAt = receipt.getBlockNumber().longValueExact();
         long latest = web3j.ethBlockNumber().send().getBlockNumber().longValueExact();
-        return (int) Math.max(0L, latest - minedAt);
+        return (int) Math.max(1L, latest - minedAt + 1L);
+    }
+
+    @Override
+    public Long getMinedBlockNumber(String txHash) throws Exception {
+        ensureConnected();
+        EthGetTransactionReceipt receiptResp = web3j.ethGetTransactionReceipt(txHash).send();
+        if (receiptResp.hasError() || receiptResp.getTransactionReceipt().isEmpty()) {
+            return null;
+        }
+        BigInteger bn = receiptResp.getTransactionReceipt().get().getBlockNumber();
+        return bn != null ? bn.longValueExact() : null;
+    }
+
+    private static BigInteger calculateRawGasLimit(byte[] payload) {
+        long len = payload != null ? payload.length : 0L;
+        long estimated = 21_000L + len * 16L + 50_000L;
+        return BigInteger.valueOf(Math.min(10_000_000L, Math.max(100_000L, estimated)));
     }
 
     @Override
@@ -309,8 +359,7 @@ public class PolygonClient implements BlockchainClient {
             String inputHex = tx.getInput();
             if (inputHex != null && inputHex.startsWith("0x") && inputHex.length() > 2) {
                 try {
-                    byte[] bytes = Numeric.hexStringToByteArray(inputHex);
-                    result.put("decodedPayload", new String(bytes, StandardCharsets.UTF_8));
+                    result.put("decodedPayload", BlockchainPayloadUtil.describeTransactionInput(inputHex));
                 } catch (Exception e) {
                     result.put("decodedPayload", "Lỗi decode: " + e.getMessage());
                 }

@@ -8,6 +8,7 @@ import jakarta.ecofarm_backend.common.dto.response.ProofBundle;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Anchor;
 import jakarta.ecofarm_backend.infrastructure.service.RecallCommand;
 import jakarta.ecofarm_backend.modules.blockchain.dto.AnchorStatusResponse;
+import jakarta.ecofarm_backend.modules.blockchain.dto.DailyAnchorRunResponse;
 import jakarta.ecofarm_backend.modules.blockchain.dto.OutboxProcessResponse;
 import jakarta.ecofarm_backend.modules.blockchain.dto.PolygonConfirmationsResponse;
 import jakarta.ecofarm_backend.modules.blockchain.dto.PolygonStatusResponse;
@@ -119,6 +120,27 @@ public class BlockchainResource {
     @Operation(summary = "Trạng thái kết nối Polygon", description = "Kiểm tra kết nối RPC Polygon Amoy và block number hiện tại")
     public PolygonStatusResponse testPolygonStatus() throws Exception {
         return this.blockchainFacade.getPolygonStatus();
+    }
+
+    @GET
+    @Path("/admin/besu/status")
+    @Operation(summary = "Trạng thái kết nối Besu Private", description = "Kiểm tra kết nối RPC Besu Private và block number hiện tại")
+    public PolygonStatusResponse testBesuStatus() throws Exception {
+        return this.blockchainFacade.getBesuStatus();
+    }
+
+    @POST
+    @Path("/admin/daily-anchor/run")
+    @Operation(summary = "Gom Merkle và xếp hàng neo Polygon", description = "Chạy thủ công tiến trình gom các sự kiện chưa neo thành Merkle root và tạo outbox neo lên Polygon")
+    public DailyAnchorRunResponse triggerDailyAnchor() {
+        return this.blockchainFacade.triggerDailyAnchor();
+    }
+
+    @POST
+    @Path("/admin/batches/{batchId}/anchor-polygon")
+    @Operation(summary = "Neo lô lên Polygon", description = "Neo trực tiếp MerkleSnapshot hiện tại của lô lên Polygon Amoy")
+    public Anchor anchorToPolygon(@PathParam("batchId") @Positive Long batchId) {
+        return this.blockchainFacade.anchorToPolygon(batchId);
     }
 
     @GET

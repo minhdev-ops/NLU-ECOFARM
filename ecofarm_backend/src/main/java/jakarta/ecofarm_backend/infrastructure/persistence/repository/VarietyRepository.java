@@ -20,6 +20,10 @@ public interface VarietyRepository {
 
     boolean existsByCodeAndIdNot(String code, Long id);
 
+    boolean existsByName(String name);
+
+    boolean existsByNameAndIdNot(String name, Long id);
+
     Long countBatches(Long varietyId);
 
     void delete(Variety variety);

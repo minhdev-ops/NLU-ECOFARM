@@ -1,7 +1,13 @@
 package jakarta.ecofarm_backend.modules.batch.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import jakarta.validation.constraints.*;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import lombok.ToString;
 
 import java.util.List;
 
@@ -12,10 +18,6 @@ import java.util.List;
 @NoArgsConstructor
 @ToString
 public class RecordQcRequest {
-
-    @NotBlank(message = "clientEventId không được trống")
-    @Pattern(regexp = "^[0-9a-fA-F-]{36}$", message = "clientEventId phải có định dạng UUID hợp lệ")
-    private String clientEventId;
 
     @NotNull(message = "brixSamples không được trống")
     @Size(min = 5, max = 5, message = "Phải nhập đúng 5 mẫu độ Brix")
@@ -30,11 +32,12 @@ public class RecordQcRequest {
 
     private List<String> photoHashes;
 
-    @Pattern(regexp = "^\\d{4}-\\d{2}-\\d{2}$", message = "Ngày thu hoạch phải có dạng yyyy-MM-dd")
-    private String harvestDate;
+    @Positive(message = "Ngày thu hoạch dự kiến phải là số dương")
+    private Long harvestDate;
 
     @Size(max = 1000, message = "Ghi chú không quá 1000 ký tự")
-    private String note;
+    @JsonAlias("note")
+    private String notes;
 
     @Positive(message = "Thời gian xảy ra phải là số dương")
     private Long occurredAt;

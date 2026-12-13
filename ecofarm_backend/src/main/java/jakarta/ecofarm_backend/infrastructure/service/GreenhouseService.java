@@ -20,6 +20,10 @@ public interface GreenhouseService {
 
     Boolean existsByCodeAndIdNot(String code, Long id);
 
+    Boolean existsByName(String name);
+
+    Boolean existsByNameAndIdNot(String name, Long id);
+
     Long countBatches(Long greenhouseId);
 
     Long countCertificates(Long greenhouseId);

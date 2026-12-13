@@ -24,7 +24,6 @@ const params = ref<GreenhouseQuery>({})
 
 const { items, hasMore, loading, error, load, loadMore } = useGreenhouseList(params)
 
-// Sắp xếp 3 trạng thái + phân trang phía client.
 const { sortKey, sortDir, toggle: toggleSort, sorted } = useSortable(() => items.value)
 const pager = useTablePage(() => sorted.value, { initialSize: 10 })
 const pageRows = pager.rows
@@ -33,10 +32,6 @@ const { remove, isDeleting, deleteError, resetDeleteError } = useDeleteGreenhous
 
 onMounted(load)
 
-/* Điểm nhắn của trang: bao nhiêu nhà màng đang thực sự canh tác.
-   Đây là con số người dùng cần thấy đầu tiên, không phải tổng số bản ghi. */
-/* Số lớn của dải = tổng nhà màng trên toàn hệ thống (đếm ở server); dòng phụ nói rõ
-   số đang canh tác trong trang hiện tại. */
 const { data: greenhouseTotal } = useGreenhouseCountQuery()
 const focus = computed(() => {
   const list = items.value ?? []
@@ -45,11 +40,13 @@ const focus = computed(() => {
     active: list.filter((g) => g.status === 'ACTIVE').length,
     maintenance: list.filter((g) => g.status === 'MAINTENANCE').length,
     inactive: list.filter((g) => g.status === 'INACTIVE').length,
-    areaM2: list.reduce((sum, g) => sum + (g.areaM2 ?? 0), 0),  }
+    areaSqm: list.reduce((sum, g) => sum + (g.areaSqm ?? 0), 0),
+  }
 })
 
 const showModal = ref(false)
 const editing = ref<Greenhouse | null>(null)
+const formError = ref<string | null>(null)
 const showDeleteModal = ref(false)
 const deleteTarget = ref<Greenhouse | null>(null)
 const searchText = ref('')
@@ -57,16 +54,16 @@ const statusFilter = ref('')
 const form = reactive({
   code: '',
   name: '',
+  location: '',
   gpsLat: '',
   gpsLng: '',
-  areaM2: '',
+  areaSqm: '',
   status: 'ACTIVE' as GreenhouseStatus,
   active: true,
 })
 
 const statuses = Object.entries(GREENHOUSE_STATUS_LABELS) as [GreenhouseStatus, string][]
 
-/** Một nguồn cho cả ô lọc (có "Tất cả") và ô trong form (không có "Tất cả"). */
 const statusItems = [
   { value: '', label: 'Tất cả trạng thái' },
   ...statuses.map(([value, label]) => ({ value, label })),
@@ -77,14 +74,13 @@ const badgeVariant: Record<GreenhouseStatus, 'success' | 'muted' | 'warning'> = 
   MAINTENANCE: 'warning',
 }
 
-const isCodeLocked = computed(() => editing.value != null && editing.value.batchCount > 0)
-
 const resetForm = () => {
   form.code = ''
   form.name = ''
+  form.location = ''
   form.gpsLat = ''
   form.gpsLng = ''
-  form.areaM2 = ''
+  form.areaSqm = ''
   form.status = 'ACTIVE'
   form.active = true
 }
@@ -92,30 +88,47 @@ const resetForm = () => {
 const openCreate = () => {
   editing.value = null
   resetForm()
+  formError.value = null
   resetSaveError()
   showModal.value = true
 }
 
 const openEdit = (row: Greenhouse) => {
   editing.value = row
-  form.code = row.code
+  form.code = row.code ?? ''
   form.name = row.name
+  form.location = row.location ?? ''
   form.gpsLat = row.gpsLat?.toString() ?? ''
   form.gpsLng = row.gpsLng?.toString() ?? ''
-  form.areaM2 = row.areaM2?.toString() ?? ''
+  form.areaSqm = row.areaSqm?.toString() ?? ''
   form.status = row.status
   form.active = row.active
+  formError.value = null
   resetSaveError()
   showModal.value = true
 }
 
+const toNumberOrNull = (value: string) => (value.trim() === '' ? null : Number(value))
+
 const submit = async () => {
+  formError.value = null
+  const code = form.code.trim().toUpperCase()
+  const name = form.name.trim()
+  if (!code) {
+    formError.value = 'Vui lòng nhập mã nhà màng.'
+    return
+  }
+  if (!name) {
+    formError.value = 'Vui lòng nhập tên nhà màng.'
+    return
+  }
   const payload: GreenhouseInput = {
-    code: form.code.trim(),
-    name: form.name.trim(),
-    gpsLat: form.gpsLat === '' ? null : Number(form.gpsLat),
-    gpsLng: form.gpsLng === '' ? null : Number(form.gpsLng),
-    areaM2: form.areaM2 === '' ? null : Number(form.areaM2),
+    code,
+    name,
+    location: form.location.trim() || null,
+    gpsLat: toNumberOrNull(form.gpsLat),
+    gpsLng: toNumberOrNull(form.gpsLng),
+    areaSqm: toNumberOrNull(form.areaSqm),
     status: form.status,
   }
   if (editing.value) {
@@ -133,7 +146,6 @@ const submit = async () => {
 
 const hasFilters = computed(() => Boolean(searchText.value.trim() || statusFilter.value))
 
-/** Lọc tự động: bỏ nút "Lọc dữ liệu" — gõ xong 300ms hoặc đổi dropdown là áp dụng ngay. */
 const applyFilter = () => {
   const next = {
     keyword: searchText.value.trim() || undefined,
@@ -148,7 +160,6 @@ const debouncedSearch = useDebounced(searchText, 300)
 watch(debouncedSearch, applyFilter)
 watch(statusFilter, applyFilter)
 
-/** Nhà màng đã có lô thì không xóa cứng được — cho ngừng canh tác (INACTIVE). */
 const stopTarget = ref<Greenhouse | null>(null)
 const showStopModal = ref(false)
 const stopError = ref<string | null>(null)
@@ -166,11 +177,12 @@ const confirmStop = async () => {
     await save({
       id: row.id,
       data: {
-        code: row.code,
+        code: row.code ?? `GH-${row.id}`,
         name: row.name,
+        location: row.location,
         gpsLat: row.gpsLat,
         gpsLng: row.gpsLng,
-        areaM2: row.areaM2,
+        areaSqm: row.areaSqm,
         status: 'INACTIVE',
         version: row.version,
       },
@@ -208,18 +220,19 @@ const resetFilter = () => {
   load()
 }
 
-const formatGps = (lat: number | null, lng: number | null) =>
-  lat != null && lng != null ? `${lat.toFixed(4)}, ${lng.toFixed(4)}` : '—'
-
 const formatArea = (value: number | null) =>
   value == null ? '—' : `${value.toLocaleString('vi-VN')} m²`
+const formatGps = (row: Greenhouse) =>
+  row.gpsLat != null && row.gpsLng != null ? `${row.gpsLat}, ${row.gpsLng}` : null
+const codeLocked = computed(() => Boolean(editing.value && (editing.value.batchCount ?? 0) > 0 && editing.value.code))
+const modalError = computed(() => formError.value || saveError.value)
 </script>
 
 <template>
   <div>
     <PageHeader
       title="Quản lý nhà màng"
-      subtitle="Danh mục nhà màng, toạ độ và diện tích canh tác."
+      subtitle="Mã nhà màng, tên, vị trí GPS, diện tích và trạng thái canh tác."
     >
       <template #actions>
         <BButton variant="primary" aria-label="+ Thêm nhà màng" @click="openCreate">
@@ -238,7 +251,7 @@ const formatArea = (value: number | null) =>
       :items="[
         { label: 'Bảo trì', value: focus.maintenance, tone: 'warn' },
         { label: 'Ngừng canh tác', value: focus.inactive, tone: 'muted' },
-        { label: 'Tổng diện tích', value: `${(focus.areaM2 / 10_000).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} ha` },
+        { label: 'Tổng diện tích', value: `${(focus.areaSqm / 10_000).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} ha` },
       ]"
     />
 
@@ -249,7 +262,7 @@ const formatArea = (value: number | null) =>
           <BFormInput
             id="gh-search"
             v-model="searchText"
-            placeholder="Nhập mã hoặc tên nhà màng"
+            placeholder="Nhập mã, tên hoặc vị trí nhà màng"
           />
         </div>
         <div class="ef-toolbar__field">
@@ -286,29 +299,23 @@ const formatArea = (value: number | null) =>
         <table class="table">
           <thead>
             <tr>
-              <SortHeader
-                field="code"
-                :sort-key="sortKey"
-                :sort-dir="sortDir"
-                hint="Mã nhà màng không thể đổi khi đã có lô tham chiếu."
-                @toggle="toggleSort"
-              >Mã</SortHeader>
+              <SortHeader field="code" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Mã nhà màng</SortHeader>
               <SortHeader field="name" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Nhà màng</SortHeader>
-              <th scope="col">Toạ độ GPS</th>
-              <SortHeader field="areaM2" :sort-key="sortKey" :sort-dir="sortDir" class="text-end" numeric @toggle="toggleSort">Diện tích</SortHeader>
+              <th scope="col">Vị trí / GPS</th>
+              <SortHeader field="areaSqm" :sort-key="sortKey" :sort-dir="sortDir" class="text-end" numeric @toggle="toggleSort">Diện tích</SortHeader>
               <SortHeader field="batchCount" :sort-key="sortKey" :sort-dir="sortDir" class="text-end" numeric @toggle="toggleSort">Số lô</SortHeader>
               <SortHeader field="status" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Trạng thái</SortHeader>
               <th scope="col" class="text-end">Thao tác</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-if="items.length === 0">
+            <tr v-if="pageRows.length === 0">
               <td colspan="7">
                 <div class="ef-empty">
                   <span class="ef-empty__icon">
                     <FontAwesomeIcon icon="warehouse" aria-hidden="true" />
                   </span>
-                  <template v-if="params.keyword || params.status">
+                  <template v-if="hasFilters">
                     <p class="ef-empty__title">Không tìm thấy nhà màng phù hợp</p>
                     <p class="ef-empty__text">Thử từ khoá khác hoặc xoá bộ lọc.</p>
                     <BButton size="sm" variant="outline-secondary" @click="resetFilter">Xóa lọc</BButton>
@@ -321,12 +328,13 @@ const formatArea = (value: number | null) =>
               </td>
             </tr>
             <tr v-for="row in pageRows" :key="row.id">
-              <td class="ef-cell-strong">{{ row.code }}</td>
-              <td>
-                <div class="fw-semibold">{{ row.name }}</div>
+              <td class="ef-mono fw-semibold">{{ row.code || '—' }}</td>
+              <td class="ef-cell-strong">{{ row.name }}</td>
+              <td class="text-body-secondary">
+                <div>{{ row.location || '—' }}</div>
+                <div v-if="formatGps(row)" class="small ef-mono text-body-tertiary">{{ formatGps(row) }}</div>
               </td>
-              <td class="ef-nowrap">{{ formatGps(row.gpsLat, row.gpsLng) }}</td>
-              <td class="ef-cell-num">{{ formatArea(row.areaM2) }}</td>
+              <td class="ef-cell-num">{{ formatArea(row.areaSqm) }}</td>
               <td class="ef-cell-num">{{ row.batchCount ?? 0 }}</td>
               <td>
                 <SoftBadge
@@ -362,13 +370,29 @@ const formatArea = (value: number | null) =>
         </table>
       </div>
 
-      <!-- Điện thoại: bảng 7 cột (655px) không vừa màn 360–390px. -->
-      <div v-if="!error && pageRows.length" class="d-xl-none">
+      <div v-if="!error && !loading && pageRows.length === 0" class="d-xl-none ef-empty">
+        <span class="ef-empty__icon">
+          <FontAwesomeIcon icon="warehouse" aria-hidden="true" />
+        </span>
+        <template v-if="hasFilters">
+          <p class="ef-empty__title">Không tìm thấy nhà màng phù hợp</p>
+          <p class="ef-empty__text">Thử từ khoá khác hoặc xoá bộ lọc.</p>
+          <BButton size="sm" variant="outline-secondary" @click="resetFilter">Xóa lọc</BButton>
+        </template>
+        <template v-else>
+          <p class="ef-empty__title">Chưa có nhà màng nào</p>
+          <p class="ef-empty__text">Thêm nhà màng đầu tiên để tạo lô canh tác.</p>
+        </template>
+      </div>
+
+      <div v-else-if="!error && pageRows.length" class="d-xl-none">
         <article v-for="row in pageRows" :key="`m-${row.id}`" class="ef-mcard">
           <div class="ef-mcard__head">
             <div class="ef-mcard__id">
-              <span class="ef-mcard__code">{{ row.code }}</span>
-              <span class="ef-mcard__sub">{{ row.name }}</span>
+              <span class="ef-mcard__code">{{ row.code || '—' }} · {{ row.name }}</span>
+              <span v-if="row.location || formatGps(row)" class="ef-mcard__sub">
+                {{ [row.location, formatGps(row)].filter(Boolean).join(' · ') }}
+              </span>
             </div>
             <SoftBadge
               :variant="badgeVariant[row.status]"
@@ -379,15 +403,11 @@ const formatArea = (value: number | null) =>
           <dl class="ef-mcard__meta">
             <div>
               <dt>Diện tích</dt>
-              <dd>{{ formatArea(row.areaM2) }}</dd>
+              <dd>{{ formatArea(row.areaSqm) }}</dd>
             </div>
             <div>
               <dt>Số lô</dt>
               <dd>{{ row.batchCount ?? 0 }}</dd>
-            </div>
-            <div>
-              <dt>Toạ độ GPS</dt>
-              <dd>{{ formatGps(row.gpsLat, row.gpsLng) }}</dd>
             </div>
           </dl>
 
@@ -420,44 +440,57 @@ const formatArea = (value: number | null) =>
     </section>
 
     <BModal v-model="showModal" :title="editing ? 'Sửa nhà màng' : 'Thêm nhà màng'" centered>
-      <BAlert v-if="saveError" :model-value="true" variant="danger" dismissible>
-        {{ saveError }}
+      <BAlert v-if="modalError" :model-value="true" variant="danger" dismissible>
+        {{ modalError }}
       </BAlert>
       <form class="d-flex flex-column gap-3" novalidate @submit.prevent="submit">
-        <div>
-          <label class="form-label" for="gh-code">Mã nhà màng</label>
-          <BFormInput id="gh-code" v-model="form.code" required maxlength="32" :disabled="isCodeLocked" />
-          <p v-if="isCodeLocked" class="ef-help">
-            Không thể đổi mã khi nhà màng đã có lô tham chiếu.
-          </p>
+        <div class="row g-3">
+          <div class="col-12 col-sm-5">
+            <label class="form-label" for="gh-code">Mã nhà màng</label>
+            <BFormInput
+              id="gh-code"
+              v-model="form.code"
+              required
+              maxlength="32"
+              placeholder="VD: GH-01"
+              :disabled="codeLocked"
+            />
+            <div v-if="codeLocked" class="form-text">Không thể đổi mã khi đã có lô sử dụng.</div>
+          </div>
+          <div class="col-12 col-sm-7">
+            <label class="form-label" for="gh-name">Tên nhà màng</label>
+            <BFormInput id="gh-name" v-model="form.name" required maxlength="255" placeholder="VD: Nhà màng số 1" />
+          </div>
         </div>
         <div>
-          <label class="form-label" for="gh-name">Tên nhà màng</label>
-          <BFormInput id="gh-name" v-model="form.name" required maxlength="128" />
+          <label class="form-label" for="gh-location">Vị trí</label>
+          <BFormInput id="gh-location" v-model="form.location" maxlength="500" placeholder="VD: Khu A, Trại thực nghiệm NLU" />
         </div>
         <div class="row g-3">
-          <div class="col-6">
-            <label class="form-label" for="gh-lat">Vĩ độ (GPS)</label>
-            <BFormInput id="gh-lat" v-model="form.gpsLat" type="number" step="any" min="-90" max="90" />
+          <div class="col-12 col-sm-6">
+            <label class="form-label" for="gh-lat">Vĩ độ (GPS Lat)</label>
+            <BFormInput id="gh-lat" v-model="form.gpsLat" type="number" step="any" min="-90" max="90" placeholder="VD: 10.8712" />
           </div>
-          <div class="col-6">
-            <label class="form-label" for="gh-lng">Kinh độ (GPS)</label>
-            <BFormInput id="gh-lng" v-model="form.gpsLng" type="number" step="any" min="-180" max="180" />
+          <div class="col-12 col-sm-6">
+            <label class="form-label" for="gh-lng">Kinh độ (GPS Lng)</label>
+            <BFormInput id="gh-lng" v-model="form.gpsLng" type="number" step="any" min="-180" max="180" placeholder="VD: 106.7915" />
           </div>
         </div>
-        <div>
-          <label class="form-label" for="gh-area">Diện tích (m²)</label>
-          <BFormInput id="gh-area" v-model="form.areaM2" type="number" step="any" min="0" />
-        </div>
-        <div>
-          <span class="form-label d-block">Trạng thái</span>
-          <EfSelect
-            id="gh-status"
-            v-model="form.status"
-            label="trạng thái nhà màng"
-            :searchable="false"
-            :options="statusItems.filter((s) => s.value !== '')"
-          />
+        <div class="row g-3">
+          <div class="col-12 col-sm-6">
+            <label class="form-label" for="gh-area">Diện tích (m²)</label>
+            <BFormInput id="gh-area" v-model="form.areaSqm" type="number" step="any" min="0" />
+          </div>
+          <div class="col-12 col-sm-6">
+            <span class="form-label d-block">Trạng thái</span>
+            <EfSelect
+              id="gh-status"
+              v-model="form.status"
+              label="trạng thái nhà màng"
+              :searchable="false"
+              :options="statusItems.filter((s) => s.value !== '')"
+            />
+          </div>
         </div>
         <div v-if="editing">
           <span class="form-label d-block">Trạng thái hiển thị</span>
@@ -485,8 +518,7 @@ const formatArea = (value: number | null) =>
         {{ deleteError }}
       </BAlert>
       <p class="mb-0">
-        Bạn có chắc muốn xóa nhà màng <strong>{{ deleteTarget?.code }}</strong> —
-        {{ deleteTarget?.name }}?
+        Bạn có chắc muốn xóa nhà màng <strong>{{ deleteTarget?.name }}</strong>?
       </p>
       <template #footer>
         <BButton variant="outline-secondary" :disabled="isDeleting" @click="showDeleteModal = false">
@@ -501,7 +533,7 @@ const formatArea = (value: number | null) =>
     <BModal v-model="showStopModal" title="Ngừng canh tác nhà màng" centered>
       <BAlert v-if="stopError" variant="danger" dismissible>{{ stopError }}</BAlert>
       <p class="mb-2">
-        Nhà màng <strong>{{ stopTarget?.code }}</strong> — {{ stopTarget?.name }} đang có
+        Nhà màng <strong>{{ stopTarget?.name }}</strong> đang có
         <strong>{{ stopTarget?.batchCount }}</strong> lô nên không thể xóa.
       </p>
       <p class="mb-0 text-body-secondary">

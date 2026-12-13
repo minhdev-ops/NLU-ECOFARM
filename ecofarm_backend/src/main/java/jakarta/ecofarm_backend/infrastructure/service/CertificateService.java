@@ -11,10 +11,6 @@ public interface CertificateService {
 
     Long countActive(CertificateCriteria criteria);
 
-    Boolean existsByCertNo(String certNo);
-
-    Boolean existsByCertNoAndIdNot(String certNo, Long id);
-
     Certificate findById(Long id);
 
     Certificate save(Certificate certificate);

@@ -1,9 +1,13 @@
 package jakarta.ecofarm_backend.modules.batch.dto;
 
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
+import com.fasterxml.jackson.annotation.JsonAlias;
 import jakarta.validation.constraints.Positive;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import lombok.ToString;
 
 @Getter
 @Setter
@@ -13,10 +17,6 @@ import lombok.*;
 @ToString
 public class HarvestRequest {
 
-    @NotBlank(message = "clientEventId không được để trống")
-    @Pattern(regexp = "^[0-9a-fA-F-]{36}$", message = "clientEventId phải là định dạng UUID hợp lệ")
-    private String clientEventId;
-
     @Positive(message = "Thời gian thu hoạch phải là số dương")
     private Long harvestedAt;
 
@@ -25,5 +25,6 @@ public class HarvestRequest {
 
     private String area;
 
-    private String note;
+    @JsonAlias("note")
+    private String notes;
 }

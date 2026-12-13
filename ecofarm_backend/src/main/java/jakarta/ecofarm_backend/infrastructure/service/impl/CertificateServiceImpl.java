@@ -26,16 +26,6 @@ public class CertificateServiceImpl implements CertificateService {
     }
 
     @Override
-    public Boolean existsByCertNo(String certNo) {
-        return this.certificateRepository.existsByCertNo(certNo);
-    }
-
-    @Override
-    public Boolean existsByCertNoAndIdNot(String certNo, Long id) {
-        return this.certificateRepository.existsByCertNoAndIdNot(certNo, id);
-    }
-
-    @Override
     public Certificate findById(Long id) {
         return this.certificateRepository.findById(id);
     }

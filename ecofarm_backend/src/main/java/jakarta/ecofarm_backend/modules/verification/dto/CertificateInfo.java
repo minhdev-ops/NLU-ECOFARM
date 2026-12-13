@@ -6,24 +6,15 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.time.LocalDate;
-
 @Getter
 @Setter
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 public class CertificateInfo {
-
-    private String certType;
-    private String certNo;
-    private String validFrom;
-    private String validTo;
-
-    public CertificateInfo(String certType, String certNo, LocalDate validFrom, LocalDate validTo) {
-        this.certType = certType;
-        this.certNo = certNo;
-        this.validFrom = validFrom != null ? validFrom.toString() : null;
-        this.validTo = validTo != null ? validTo.toString() : null;
-    }
+    private String certificateType;
+    private String issuer;
+    private Long issueDate;
+    private Long expiryDate;
+    private String certificateUrl;
 }

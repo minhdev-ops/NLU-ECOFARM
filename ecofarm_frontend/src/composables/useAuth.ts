@@ -4,7 +4,7 @@ import { useUserStore } from '@/stores'
 import { homeFor } from '@/router/router'
 import { clearSessionHint, markSession } from '@/utils/session'
 import { useRoute, useRouter } from 'vue-router'
-import type { ChangePasswordRequest, ForgotPasswordRequest, LoginRequest, ProfileResponse, RegisterRequest } from '@/api/types/auth'
+import type { ChangePasswordRequest, ForgotPasswordRequest, LoginRequest, ProfileResponse, RegisterRequest, ResendActivationRequest } from '@/api/types/auth'
 
 export const useLoginMutation = () => {
   const router = useRouter()
@@ -37,6 +37,12 @@ export const useRegisterMutation = () => {
     mutationFn: (data: RegisterRequest) => authService.register(data),
     // Không tự điều hướng ở đây: RegisterForm cần hiển thị trạng thái
     // "Đã gửi yêu cầu" trước khi người dùng quay lại trang đăng nhập.
+  })
+}
+
+export const useResendActivationMutation = () => {
+  return useMutation({
+    mutationFn: (data: ResendActivationRequest) => authService.resendActivation(data),
   })
 }
 

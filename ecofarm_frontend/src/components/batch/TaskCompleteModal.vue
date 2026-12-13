@@ -21,19 +21,14 @@ const toLocalInput = (d: Date) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-const clientEventId = ref('')
 const occurredAt = ref('')
 const data = ref<Record<string, unknown>>({})
+const notes = ref('')
 
 const fields = computed(() => (props.task ? TASK_FIELDS[props.task.taskType] ?? [] : []))
 
-/** Danh sách chuỗi trong TASK_FIELDS → options của EfSelect. */
 const asOptions = (options?: string[]) => (options ?? []).map((o) => ({ value: o, label: o }))
 
-/**
- * Backend từ chối 422 khi thiếu trường bắt buộc (`Thiếu trường bắt buộc: …`).
- * Chặn ngay trên UI để người dùng không phải đọc lỗi validate của server.
- */
 const canComplete = computed(() =>
   fields.value.every((f) => {
     const value = data.value[f.key]
@@ -56,9 +51,9 @@ watch(
   () => props.modelValue,
   (open) => {
     if (!open) return
-    clientEventId.value = crypto.randomUUID()
     occurredAt.value = toLocalInput(new Date())
     data.value = {}
+    notes.value = ''
   },
 )
 
@@ -71,9 +66,9 @@ const onConfirm = () => {
     payload[f.key] = f.type === 'number' ? Number(value) : value
   }
   emit('confirm', {
-    clientEventId: clientEventId.value,
     occurredAt: new Date(occurredAt.value).toISOString(),
     data: payload,
+    notes: notes.value.trim() || undefined,
   })
 }
 </script>
@@ -88,10 +83,11 @@ const onConfirm = () => {
     :ok-loading="isPending"
     @ok.prevent="onConfirm"
     centered
+    no-trap
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div class="ef-stack">
-      <div v-if="task?.note" class="ef-callout">{{ task.note }}</div>
+      <div v-if="task?.description" class="ef-callout">{{ task.description }}</div>
       <div>
         <label for="task-occurred-at" class="ef-label">Thời điểm</label>
         <EfDatePicker
@@ -121,6 +117,10 @@ const onConfirm = () => {
           class="form-control"
           :step="f.type === 'number' ? 'any' : undefined"
         />
+      </div>
+      <div>
+        <label for="task-complete-notes" class="ef-label">Ghi chú hoàn thành</label>
+        <textarea id="task-complete-notes" v-model="notes" class="form-control" rows="2" />
       </div>
       <div v-if="error" class="alert alert-danger mb-0">{{ error.message }}</div>
       <p v-else-if="missingFields.length" class="ef-help mb-0">

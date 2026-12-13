@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import SoftBadge from '@/components/common/SoftBadge.vue'
 import AmendEventModal from '@/components/event/AmendEventModal.vue'
 import { useEventsQuery } from '@/composables/useEvents'
 import { useUserStore } from '@/stores'
 import {
+  AMEND_REASON_LABELS,
   CHAIN_STATUS_LABELS,
   CHAIN_STATUS_TONES,
   EVENT_FIELDS,
@@ -12,6 +13,8 @@ import {
   REVIEW_STATUS_LABELS,
   REVIEW_STATUS_TONES,
   formatEventTime,
+  isAmendableEvent,
+  type AmendReason,
   type CultivationEvent,
 } from '@/api/types/event'
 
@@ -22,6 +25,8 @@ const props = defineProps<{
   /** Chế độ gọn: bỏ bảng số liệu, chỉ còn loại việc + trạng thái + thời điểm.
       Cột phụ rộng ~250px không đủ chỗ cho bảng số liệu nên giá trị bị bẻ dòng. */
   compact?: boolean
+  /** Lô đã khóa (ANCHORING / ACTIVE / SHIPPED / RECALLED) thì ẩn nút đính chính. */
+  locked?: boolean
 }>()
 
 const userStore = useUserStore()
@@ -35,6 +40,21 @@ const events = computed(() => {
   return props.limit ? list.slice(0, props.limit) : list
 })
 
+const COLLAPSE_AFTER = 10
+const expanded = ref(false)
+const visibleEvents = computed(() =>
+  !expanded.value && events.value.length > COLLAPSE_AFTER
+    ? events.value.slice(0, COLLAPSE_AFTER)
+    : events.value,
+)
+
+watch(
+  () => props.batchId,
+  () => {
+    expanded.value = false
+  },
+)
+
 const amendId = ref<number | null>(null)
 const amendOpen = computed({
   get: () => amendId.value !== null,
@@ -42,6 +62,9 @@ const amendOpen = computed({
     if (!open) amendId.value = null
   },
 })
+
+const amendLabel = (reason?: string | null) =>
+  reason ? AMEND_REASON_LABELS[reason as AmendReason] ?? reason : null
 
 const openAmend = (event: CultivationEvent) => {
   amendId.value = event.id
@@ -51,7 +74,6 @@ const typeLabel = (type: string) => EVENT_TYPE_LABELS[type as keyof typeof EVENT
 
 /** Internal bookkeeping keys that add noise without informing the reader. */
 const SKIP_KEYS = new Set([
-  'clientEventId',
   'eventHash',
   'seq',
   'status',
@@ -129,7 +151,7 @@ const toneOf = (event: CultivationEvent): 'ok' | 'warn' | 'bad' | 'neutral' => {
 
     <div v-else class="ef-timeline">
       <article
-        v-for="event in events"
+        v-for="event in visibleEvents"
         :key="event.id"
         class="ef-timeline__item"
         :data-tone="toneOf(event)"
@@ -148,8 +170,13 @@ const toneOf = (event: CultivationEvent): 'ok' | 'warn' | 'bad' | 'neutral' => {
             :label="CHAIN_STATUS_LABELS[event.status]"
             :variant="CHAIN_STATUS_TONES[event.status]"
           />
+          <SoftBadge
+            v-if="event.merkleProof && !compact"
+            label="Đã neo Merkle"
+            variant="info"
+          />
           <BButton
-            v-if="isEngineer && !compact"
+            v-if="isEngineer && !compact && !locked && isAmendableEvent(event)"
             size="sm"
             variant="link"
             class="ms-auto text-body-secondary"
@@ -163,6 +190,14 @@ const toneOf = (event: CultivationEvent): 'ok' | 'warn' | 'bad' | 'neutral' => {
           {{ formatEventTime(event.occurredAt ?? event.recordedAt) }} · {{ event.recordedByName ?? '—' }}
         </div>
 
+        <p v-if="!compact && amendLabel(event.amendReason)" class="small text-warning-emphasis fw-medium mb-1 mt-1">
+          Đính chính: {{ amendLabel(event.amendReason) }}<span v-if="event.notes"> — {{ event.notes }}</span>
+        </p>
+
+        <p v-else-if="!compact && event.notes" class="small text-body-secondary mb-1 mt-1">
+          {{ event.notes }}
+        </p>
+
         <div v-if="!compact && summary(event).length" class="ef-timeline__data">
           <template v-for="row in summary(event)" :key="row.key">
             <span class="ef-timeline__key">{{ row.label }}</span>
@@ -170,6 +205,12 @@ const toneOf = (event: CultivationEvent): 'ok' | 'warn' | 'bad' | 'neutral' => {
           </template>
         </div>
       </article>
+    </div>
+
+    <div v-if="events.length > COLLAPSE_AFTER" class="d-flex justify-content-center mt-2">
+      <BButton size="sm" variant="outline-secondary" @click="expanded = !expanded">
+        {{ expanded ? 'Thu gọn' : `Xem tất cả (${events.length})` }}
+      </BButton>
     </div>
 
     <AmendEventModal v-if="amendId !== null" v-model="amendOpen" :event-id="amendId" />

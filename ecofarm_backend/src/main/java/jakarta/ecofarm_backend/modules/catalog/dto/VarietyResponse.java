@@ -1,30 +1,28 @@
 package jakarta.ecofarm_backend.modules.catalog.dto;
 
-import jakarta.validation.constraints.Positive;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+
+import java.math.BigDecimal;
 
 @Builder
 @Getter
 @AllArgsConstructor
 @NoArgsConstructor
 public class VarietyResponse {
-    @Positive
     private Long id;
     private String code;
     private String name;
+    private String description;
     private Integer daysPollinationToHarvest;
-    private Double minBrix;
+    private Integer growthCycleDays;
+    private BigDecimal minBrix;
     private Integer minIsolationDays;
-    @Positive
     private Long batchCount;
     private Boolean active;
-    @Positive
     private Long version;
-    @Positive
     private Long createdAt;
-    @Positive
     private Long updatedAt;
 }

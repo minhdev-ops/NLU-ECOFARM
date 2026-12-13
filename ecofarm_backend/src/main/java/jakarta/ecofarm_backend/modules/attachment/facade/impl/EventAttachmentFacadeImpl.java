@@ -2,6 +2,7 @@ package jakarta.ecofarm_backend.modules.attachment.facade.impl;
 
 import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
 import jakarta.ecofarm_backend.common.enums.ErrorCode;
+import jakarta.ecofarm_backend.common.enums.RoleEnum;
 import jakarta.ecofarm_backend.common.exception.EntityNotFoundException;
 import jakarta.ecofarm_backend.common.exception.InternalServerException;
 import jakarta.ecofarm_backend.common.exception.InvalidFileException;
@@ -28,9 +29,6 @@ import jakarta.ws.rs.core.MediaType;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.List;
 
 @ApplicationScoped
@@ -59,7 +57,7 @@ public class EventAttachmentFacadeImpl implements EventAttachmentFacade {
         CultivationEvent event = findActiveEvent(request.getEventId());
 
         Long batchId = event.getBatch() == null ? null : event.getBatch().getId();
-        requireAssigned(batchId, principal.getId());
+        requireAssigned(batchId, principal);
 
         MimeTypeVerifier.validateFile(file);
 
@@ -68,24 +66,20 @@ public class EventAttachmentFacadeImpl implements EventAttachmentFacade {
         String declaredMime = mediaType != null ? mediaType.getType() + "/" + mediaType.getSubtype() : null;
         MimeTypeVerifier.verify(declaredMime, fileBytes);
 
-        String sha256 = sha256Hex(fileBytes);
-
         ByteArrayPart byteArrayPart = ByteArrayPart.builder()
                 .original(file)
                 .data(fileBytes)
                 .build();
 
         String fileKey = storageService.upload(byteArrayPart);
+        String fileUrl = storageService.getUrl(fileKey);
 
         EventAttachment attachment = EventAttachment.builder()
                 .event(event)
-                .fileKey(fileKey)
-                .sha256(sha256)
-                .mimeType(declaredMime)
-                .capturedAt(request.getCapturedAt())
-                .gpsLat(request.getGpsLat())
-                .gpsLng(request.getGpsLng())
-                .gpsAccuracyM(request.getGpsAccuracyM())
+                .fileUrl(fileUrl)
+                .fileType(declaredMime)
+                .fileSize((long) fileBytes.length)
+                .description(request.getDescription())
                 .build();
 
         eventAttachmentService.persist(attachment);
@@ -109,7 +103,9 @@ public class EventAttachmentFacadeImpl implements EventAttachmentFacade {
     @Override
     @Transactional
     public AttachmentFile openFile(String fileKey) {
-        EventAttachment attachment = eventAttachmentService.findByFileKey(fileKey)
+        String expectedUrl = storageService.getUrl(fileKey);
+        EventAttachment attachment = eventAttachmentService.findByFileUrl(expectedUrl)
+                .or(() -> eventAttachmentService.findByFileUrl(fileKey))
                 .orElseThrow(() -> new EntityNotFoundException(ErrorCode.ATTACHMENT_NOT_FOUND));
 
         if (!storageService.exists(fileKey)) {
@@ -119,7 +115,7 @@ public class EventAttachmentFacadeImpl implements EventAttachmentFacade {
         return AttachmentFile.builder()
                 .fileKey(fileKey)
                 .fileName(fileKey)
-                .mimeType(attachment.getMimeType())
+                .mimeType(attachment.getFileType())
                 .content(storageService.open(fileKey))
                 .build();
     }
@@ -128,14 +124,10 @@ public class EventAttachmentFacadeImpl implements EventAttachmentFacade {
         return EventAttachmentResponse.builder()
                 .id(attachment.getId())
                 .eventId(attachment.getEvent() != null ? attachment.getEvent().getId() : null)
-                .fileKey(attachment.getFileKey())
-                .fileUrl(storageService.getUrl(attachment.getFileKey()))
-                .mimeType(attachment.getMimeType())
-                .sha256(attachment.getSha256())
-                .capturedAt(attachment.getCapturedAt())
-                .gpsLat(attachment.getGpsLat())
-                .gpsLng(attachment.getGpsLng())
-                .gpsAccuracyM(attachment.getGpsAccuracyM())
+                .fileUrl(attachment.getFileUrl())
+                .fileType(attachment.getFileType())
+                .fileSize(attachment.getFileSize())
+                .description(attachment.getDescription())
                 .createdAt(attachment.getCreatedAt())
                 .build();
     }
@@ -145,8 +137,16 @@ public class EventAttachmentFacadeImpl implements EventAttachmentFacade {
                 .orElseThrow(() -> new EntityNotFoundException(ErrorCode.EVENT_NOT_FOUND));
     }
 
-    private void requireAssigned(Long batchId, Long userId) {
-        boolean isUserAssignedBatch = batchService.isAssigned(batchId, userId);
+    private void requireAssigned(Long batchId, UserSecurityDetailsPrincipal principal) {
+        if (principal == null || principal.getId() == null) {
+            throw new PermissionDeniedException(ErrorCode.PERMISSION_DENIED);
+        }
+        if (principal.hasRole(RoleEnum.ADMIN.name())
+                || principal.hasRole(RoleEnum.ENGINEER.name())
+                || principal.hasRole(RoleEnum.QUALITY_CONTROL.name())) {
+            return;
+        }
+        boolean isUserAssignedBatch = batchService.isAssigned(batchId, principal.getId());
         if (!isUserAssignedBatch) {
             throw new PermissionDeniedException(ErrorCode.BATCH_NOT_ASSIGNED);
         }
@@ -160,16 +160,6 @@ public class EventAttachmentFacadeImpl implements EventAttachmentFacade {
             return is.readAllBytes();
         } catch (IOException e) {
             throw new InternalServerException(ErrorCode.FILE_READ_ERROR, e);
-        }
-    }
-
-    private String sha256Hex(byte[] data) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hash = digest.digest(data);
-            return HexFormat.of().formatHex(hash);
-        } catch (NoSuchAlgorithmException e) {
-            throw new InternalServerException(ErrorCode.SYSTEM_HASH_ERROR, e);
         }
     }
 }

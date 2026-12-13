@@ -81,4 +81,11 @@ public class EventReviewResource {
     public BaseResponse<EventResponse> amend(@PathParam("id") @Positive Long id, @Valid AmendEventRequest request) {
         return eventFacade.amend(id, request);
     }
+
+    @POST
+    @Path("/{id}/convert-to-task")
+    @RequireRoles({"ENGINEER", "ADMIN"})
+    public BaseResponse<EventResponse> convertToTask(@PathParam("id") @Positive Long id) {
+        return eventFacade.convertEventToTask(id);
+    }
 }

@@ -1,13 +1,12 @@
 package jakarta.ecofarm_backend.infrastructure.persistence.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.experimental.SuperBuilder;
-
-import java.time.LocalDate;
 
 @Entity
 @Table(name = "certificates")
@@ -20,20 +19,26 @@ public class Certificate extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
     @JoinColumn(name = "greenhouse_id", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @JsonIgnore
     private Greenhouse greenhouse;
 
-    @Column(name = "cert_type", nullable = false)
-    private String certType;
+    @Column(name = "certificate_type", length = 100)
+    private String certificateType;
 
-    @Column(name = "cert_no", nullable = false)
-    private String certNo;
+    @Column(name = "issuer", length = 255)
+    private String issuer;
 
-    @Column(name = "valid_from")
-    private LocalDate validFrom;
+    @Column(name = "issue_date")
+    private Long issueDate;
 
-    @Column(name = "valid_to")
-    private LocalDate validTo;
+    @Column(name = "expiry_date")
+    private Long expiryDate;
 
-    @Column(name = "file_key")
-    private String fileKey;
+    @Column(name = "certificate_url", length = 1000)
+    private String certificateUrl;
+
+    @Override
+    public String toString() {
+        return "Certificate{id=" + getId() + ", certificateType='" + certificateType + "', issuer='" + issuer + "'}";
+    }
 }

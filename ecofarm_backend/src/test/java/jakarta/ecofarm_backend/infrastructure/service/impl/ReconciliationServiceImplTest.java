@@ -1,14 +1,15 @@
 package jakarta.ecofarm_backend.infrastructure.service.impl;
 
-import jakarta.ecofarm_backend.infrastructure.service.ReconciliationView;
+import jakarta.ecofarm_backend.common.util.BlockchainChainUtil;
 import jakarta.ecofarm_backend.config.BlockchainConfig;
+import jakarta.ecofarm_backend.infrastructure.blockchain.BesuClient;
+import jakarta.ecofarm_backend.infrastructure.blockchain.PolygonClient;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Anchor;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Batch;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.MerkleSnapshot;
 import jakarta.ecofarm_backend.infrastructure.service.AnchorService;
 import jakarta.ecofarm_backend.infrastructure.service.MerkleSnapshotService;
-import jakarta.ecofarm_backend.infrastructure.blockchain.BesuClient;
-import jakarta.ecofarm_backend.infrastructure.blockchain.PolygonClient;
+import jakarta.ecofarm_backend.infrastructure.service.ReconciliationView;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -46,10 +47,10 @@ class ReconciliationServiceImplTest {
     private static final String ROOT = "0x" + "ab".repeat(32);
     private static final String BESU_TX_INPUT = "0x"
             + java.util.HexFormat.of().formatHex(
-                    ("{\"merkleRoot\":\"" + ROOT + "\"}").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    ("{\"rootHash\":\"" + ROOT + "\"}").getBytes(java.nio.charset.StandardCharsets.UTF_8));
 
     private static MerkleSnapshot snapshot(Long id, String root) {
-        return MerkleSnapshot.builder().id(id).merkleRoot(root)
+        return MerkleSnapshot.builder().id(id).rootHash(root)
                 .batch(Batch.builder().id(1L).batchCode("DL-1").build()).build();
     }
 
@@ -61,7 +62,7 @@ class ReconciliationServiceImplTest {
     @Test
     void snapshotWithAnchorIsOk() {
         snapshots = List.of(snapshot(3L, ROOT));
-        anchors = List.of(Anchor.builder().id(4L).txHash("0xHASH").build());
+        anchors = List.of(Anchor.builder().id(4L).chainName(BlockchainChainUtil.PRIVATE_CHAIN).blockchainTxHash("0xHASH").build());
         ReconciliationView item = service.reconcileAll().get(0);
         assertEquals(1L, item.batchId());
         assertEquals("DL-1", item.batchCode());
@@ -73,7 +74,7 @@ class ReconciliationServiceImplTest {
     @Test
     void tamperedDbRootIsReportedAsMismatch() {
         snapshots = List.of(snapshot(3L, "0x" + "cd".repeat(32)));
-        anchors = List.of(Anchor.builder().id(4L).txHash("0xHASH").build());
+        anchors = List.of(Anchor.builder().id(4L).chainName(BlockchainChainUtil.PRIVATE_CHAIN).blockchainTxHash("0xHASH").build());
         ReconciliationView item = service.reconcileAll().get(0);
         assertEquals("MISMATCH_DB_PRIVATE", item.result());
     }
@@ -88,7 +89,7 @@ class ReconciliationServiceImplTest {
 
     @Test
     void snapshotWithoutIdSkipsAnchorLookup() {
-        snapshots = List.of(MerkleSnapshot.builder().merkleRoot("0xROOT").build());
+        snapshots = List.of(MerkleSnapshot.builder().rootHash("0xROOT").build());
         ReconciliationView item = service.reconcileAll().get(0);
         assertEquals("MISMATCH_DB_PRIVATE", item.result());
         assertNull(item.batchId());
@@ -114,6 +115,6 @@ class ReconciliationServiceImplTest {
     @Test
     void readRootReturnsNullForBlankHash() {
         assertNull(invokePrivate(service, "readRoot", new Anchor(), false));
-        assertNull(invokePrivate(service, "readRoot", Anchor.builder().txHash("  ").build(), true));
+        assertNull(invokePrivate(service, "readRoot", Anchor.builder().blockchainTxHash("  ").build(), true));
     }
 }

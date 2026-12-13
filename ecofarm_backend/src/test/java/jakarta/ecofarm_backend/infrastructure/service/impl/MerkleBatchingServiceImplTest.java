@@ -1,9 +1,9 @@
 package jakarta.ecofarm_backend.infrastructure.service.impl;
 
+import jakarta.ecofarm_backend.common.util.MerkleHashUtil;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.CultivationEvent;
 import jakarta.ecofarm_backend.infrastructure.service.MerkleBatchingService.BatchResult;
 import org.junit.jupiter.api.Test;
-import org.web3j.crypto.Hash;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -13,13 +13,13 @@ import static org.junit.jupiter.api.Assertions.*;
 class MerkleBatchingServiceImplTest {
     private final MerkleBatchingServiceImpl service = new MerkleBatchingServiceImpl();
 
-    private static CultivationEvent event(int seq, String hash) {
-        return CultivationEvent.builder().seq(seq).eventHash(hash).build();
+    private static CultivationEvent event(int seq, String eventData) {
+        return CultivationEvent.builder().seq(seq).eventData(eventData).build();
     }
 
     @Test
     void singleEventBatch() {
-        List<CultivationEvent> events = List.of(event(1, "hash-1"));
+        List<CultivationEvent> events = List.of(event(1, "{\"v\":\"1\"}"));
         BatchResult result = service.buildBatch(events, 123L);
 
         assertEquals(1, result.count());
@@ -33,7 +33,7 @@ class MerkleBatchingServiceImplTest {
 
     @Test
     void twoEventsBatch() {
-        List<CultivationEvent> events = List.of(event(1, "a"), event(2, "b"));
+        List<CultivationEvent> events = List.of(event(1, "{\"v\":\"a\"}"), event(2, "{\"v\":\"b\"}"));
         BatchResult result = service.buildBatch(events, 7L);
 
         assertEquals(2, result.count());
@@ -49,7 +49,7 @@ class MerkleBatchingServiceImplTest {
 
     @Test
     void threeEventsBatch() {
-        List<CultivationEvent> events = List.of(event(1, "a"), event(2, "b"), event(3, "c"));
+        List<CultivationEvent> events = List.of(event(1, "{\"v\":\"a\"}"), event(2, "{\"v\":\"b\"}"), event(3, "{\"v\":\"c\"}"));
         BatchResult result = service.buildBatch(events, 7L);
 
         assertEquals(3, result.count());
@@ -63,7 +63,7 @@ class MerkleBatchingServiceImplTest {
     void tenEventsBatch() {
         List<CultivationEvent> events = new ArrayList<>();
         for (int i = 1; i <= 10; i++) {
-            events.add(event(i, "hash-" + i));
+            events.add(event(i, "{\"i\":" + i + "}"));
         }
         BatchResult result = service.buildBatch(events, 42L);
 
@@ -78,7 +78,7 @@ class MerkleBatchingServiceImplTest {
     void hundredEventsBatch() {
         List<CultivationEvent> events = new ArrayList<>();
         for (int i = 1; i <= 100; i++) {
-            events.add(event(i, "hash-" + i));
+            events.add(event(i, "{\"i\":" + i + "}"));
         }
         BatchResult result = service.buildBatch(events, 999L);
 
@@ -93,7 +93,7 @@ class MerkleBatchingServiceImplTest {
     void thousandEventsBatch() {
         List<CultivationEvent> events = new ArrayList<>();
         for (int i = 1; i <= 1000; i++) {
-            events.add(event(i, "hash-" + i));
+            events.add(event(i, "{\"i\":" + i + "}"));
         }
         BatchResult result = service.buildBatch(events, 7777L);
 
@@ -108,7 +108,7 @@ class MerkleBatchingServiceImplTest {
     void rootMatchesRebuildFromLeaves() {
         List<CultivationEvent> events = new ArrayList<>();
         for (int i = 1; i <= 100; i++) {
-            events.add(event(i, "hash-" + i));
+            events.add(event(i, "{\"i\":" + i + "}"));
         }
         BatchResult result = service.buildBatch(events, 42L);
         String rebuiltRoot = rebuildRoot(result.leafHashes());
@@ -119,7 +119,7 @@ class MerkleBatchingServiceImplTest {
     void allProofsVerifyAgainstRoot() {
         List<CultivationEvent> events = new ArrayList<>();
         for (int i = 1; i <= 50; i++) {
-            events.add(event(i, "hash-" + i));
+            events.add(event(i, "{\"i\":" + i + "}"));
         }
         BatchResult result = service.buildBatch(events, 1L);
 
@@ -133,18 +133,17 @@ class MerkleBatchingServiceImplTest {
 
     @Test
     void saltChangesRoot() {
-        List<CultivationEvent> events = List.of(event(1, "a"), event(2, "b"));
+        List<CultivationEvent> events = List.of(event(1, "{\"v\":\"a\"}"), event(2, "{\"v\":\"b\"}"));
         String salted = service.buildBatch(events, 7L).merkleRoot();
-        String unsalted = service.buildBatch(events, null).merkleRoot();
+        String unsalted = service.buildBatch(events, (Long) null).merkleRoot();
         assertNotEquals(salted, unsalted);
         assertEquals(unsalted, service.buildBatch(events, 0L).merkleRoot());
     }
 
     @Test
     void reorderedEventsSameSetProduceSameRoot() {
-        // Merkle tree with sorted-pair hashing is order-independent for same leaf SET
-        List<CultivationEvent> events1 = List.of(event(1, "a"), event(2, "b"));
-        List<CultivationEvent> events2 = List.of(event(2, "b"), event(1, "a"));
+        List<CultivationEvent> events1 = List.of(event(1, "{\"v\":\"a\"}"), event(2, "{\"v\":\"b\"}"));
+        List<CultivationEvent> events2 = List.of(event(2, "{\"v\":\"b\"}"), event(1, "{\"v\":\"a\"}"));
 
         String root1 = service.buildBatch(events1, 123L).merkleRoot();
         String root2 = service.buildBatch(events2, 123L).merkleRoot();
@@ -152,9 +151,9 @@ class MerkleBatchingServiceImplTest {
     }
 
     @Test
-    void differentEventHashesProduceDifferentRoot() {
-        List<CultivationEvent> events1 = List.of(event(1, "a"), event(2, "b"));
-        List<CultivationEvent> events2 = List.of(event(1, "x"), event(2, "y"));
+    void differentEventDataProduceDifferentRoot() {
+        List<CultivationEvent> events1 = List.of(event(1, "{\"v\":\"a\"}"), event(2, "{\"v\":\"b\"}"));
+        List<CultivationEvent> events2 = List.of(event(1, "{\"v\":\"x\"}"), event(2, "{\"v\":\"y\"}"));
 
         String root1 = service.buildBatch(events1, 123L).merkleRoot();
         String root2 = service.buildBatch(events2, 123L).merkleRoot();
@@ -168,7 +167,7 @@ class MerkleBatchingServiceImplTest {
     }
 
     @Test
-    void nullEventHashTreatedAsEmptyString() {
+    void nullEventDataTreatedAsEmptyString() {
         BatchResult a = service.buildBatch(List.of(event(1, null)), 1L);
         BatchResult b = service.buildBatch(List.of(event(1, "")), 1L);
         assertEquals(a.merkleRoot(), b.merkleRoot());
@@ -181,18 +180,8 @@ class MerkleBatchingServiceImplTest {
         assertThrows(IndexOutOfBoundsException.class, () -> service.buildProof(1, List.of("a")));
     }
 
-    // --- verification helpers matching OZ sorted-pair logic ---
-
     private String verifyProof(String leaf, List<String> proof) {
-        String current = leaf;
-        for (String sibling : proof) {
-            current = Hash.sha3String(minMax(current, sibling));
-        }
-        return current;
-    }
-
-    private String minMax(String a, String b) {
-        return a.compareTo(b) <= 0 ? a + b : b + a;
+        return MerkleHashUtil.verifyProof(leaf, proof);
     }
 
     private String rebuildRoot(List<String> leafHashes) {
@@ -202,7 +191,7 @@ class MerkleBatchingServiceImplTest {
             for (int i = 0; i < current.size(); i += 2) {
                 String left = current.get(i);
                 String right = i + 1 < current.size() ? current.get(i + 1) : left;
-                next.add(Hash.sha3String(minMax(left, right)));
+                next.add(MerkleHashUtil.hashPair(left, right));
             }
             current = next;
         }

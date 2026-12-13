@@ -114,7 +114,7 @@ const certTypeItems = certTypes.map(([value, label]) => ({ value, label }))
 
 const greenhouseFilterItems = computed(() => [
   { value: '', label: 'Tất cả nhà màng' },
-  ...greenhouses.value.map((item) => ({ value: String(item.id), label: item.code, meta: item.name })),
+  ...greenhouses.value.map((item) => ({ value: String(item.id), label: item.name, meta: item.location ?? undefined })),
 ])
 
 const expiringItems = [
@@ -132,8 +132,8 @@ const missingGreenhouseId = computed(() => {
 const certGreenhouseItems = computed(() => {
   const items = greenhouses.value.map((item) => ({
     value: String(item.id),
-    label: item.code,
-    meta: item.name,
+    label: item.name,
+    meta: item.location ?? undefined,
   }))
   const missing = missingGreenhouseId.value
   if (missing != null && !items.some((item) => item.value === String(missing))) {
@@ -167,7 +167,7 @@ const expiryBadge = (validTo: string | null) => {
 const greenhouseLabel = (id: number | null): string => {
   if (id == null) return '—'
   const greenhouse = greenhouses.value.find((item) => item.id === id)
-  return greenhouse ? `${greenhouse.code} — ${greenhouse.name}` : `#${id}`
+  return greenhouse ? greenhouse.name : `#${id}`
 }
 
 const openCreate = () => {

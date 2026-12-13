@@ -1,9 +1,20 @@
 package jakarta.ecofarm_backend.common.enums;
 
 public enum BatchEvent {
-    START_GROWING,
+    SEED,
+    REACH_TWO_LEAVES,
+    REACH_SIX_LEAVES,
+    TRAIN_VINE,
+    TOP_VINE,
+    SELECT_FLOWER,
+    POLLINATE,
+    SELECT_FRUIT,
+    GROW_FRUIT,
+    START_NETTING,
+    START_SWEETENING,
+    START_QUARANTINE,
+    START_SAMPLE_TESTING,
     HARVEST,
-    PASS_QC,
     REJECT,
     START_ANCHORING,
     ANCHOR_CONFIRMED,

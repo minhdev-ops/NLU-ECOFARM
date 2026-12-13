@@ -24,6 +24,38 @@ const eventTypeBySeq = computed(() => {
   return map
 })
 
+const snapshotRoot = computed(
+  () =>
+    props.anchorStatus?.snapshot?.rootHash ||
+    props.anchorStatus?.snapshot?.merkleRoot ||
+    props.proofBundle?.merkleRoot ||
+    '',
+)
+
+const snapshotLeafCount = computed(
+  () =>
+    props.anchorStatus?.snapshot?.eventCount ??
+    props.anchorStatus?.snapshot?.leafCount ??
+    props.proofBundle?.leaves?.length ??
+    0,
+)
+
+const publicTxHash = computed(
+  () =>
+    props.anchorStatus?.publicChain?.blockchainTxHash ||
+    props.anchorStatus?.publicChain?.txHash ||
+    props.proofBundle?.anchor?.blockchainTxHash ||
+    props.proofBundle?.anchor?.txHash ||
+    '',
+)
+
+const publicExplorerUrl = computed(
+  () =>
+    props.anchorStatus?.publicChain?.explorerUrl ||
+    props.proofBundle?.anchor?.explorerUrl ||
+    '',
+)
+
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
 }>()
@@ -56,25 +88,21 @@ const copyToClipboard = (text?: string) => {
         <div class="ef-ledger__head">
           <span class="ef-ledger__title">Merkle Root</span>
           <BButton
-            v-if="anchorStatus?.snapshot?.merkleRoot || proofBundle?.merkleRoot"
+            v-if="snapshotRoot"
             variant="outline-secondary"
             size="sm"
-            @click="copyToClipboard(anchorStatus?.snapshot?.merkleRoot || proofBundle?.merkleRoot)"
+            @click="copyToClipboard(snapshotRoot)"
           >
             {{ copied ? 'Đã sao chép!' : 'Sao chép Hash' }}
           </BButton>
         </div>
         <div class="ef-hash">
-          {{
-            anchorStatus?.snapshot?.merkleRoot ||
-            proofBundle?.merkleRoot ||
-            'Chưa khởi tạo Merkle Root'
-          }}
+          {{ snapshotRoot || 'Chưa khởi tạo Merkle Root' }}
         </div>
         <div class="ef-ledger__meta">
           <span>
             Số lá dữ liệu:
-            <strong>{{ anchorStatus?.snapshot?.leafCount ?? proofBundle?.leaves?.length ?? 0 }} lá</strong>
+            <strong>{{ snapshotLeafCount }} lá</strong>
           </span>
           <span>Thuật toán: <strong>{{ proofBundle?.hashAlgorithm || 'Keccak-256 (Web3j)' }}</strong></span>
           <span>Canonical: <strong>{{ proofBundle?.canonicalization || 'RFC-8785 JSON' }}</strong></span>
@@ -100,11 +128,17 @@ const copyToClipboard = (text?: string) => {
           <div class="ef-kv">
             <span>TxHash</span>
             <span class="ef-mono">
-              {{
-                anchorStatus?.publicChain?.txHash ||
-                proofBundle?.anchor?.txHash ||
-                'Chưa gửi giao dịch'
-              }}
+              <a
+                v-if="publicExplorerUrl"
+                :href="publicExplorerUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {{ publicTxHash || 'Xem giao dịch' }} ↗
+              </a>
+              <template v-else>
+                {{ publicTxHash || 'Chưa gửi giao dịch' }}
+              </template>
             </span>
           </div>
           <div class="ef-kv">

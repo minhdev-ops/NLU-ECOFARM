@@ -8,10 +8,9 @@ public record QcRecordCommand(
         List<Double> weightSamples,
         Boolean passed,
         List<String> photoHashes,
-        String harvestDate,
-        String note,
+        Long harvestDate,
+        String notes,
         Long occurredAt,
-        String clientEventId,
         Long actorId,
         String clientIp
 ) {}

@@ -227,6 +227,12 @@ const router = createRouter({
           component: () => import('@/views/admin/AuditLogView.vue'),
           meta: { title: 'Nhật ký hệ thống', roles: ['ADMIN'], breadcrumb: ['Quản trị', 'Nhật ký hệ thống'] },
         },
+        {
+          path: 'blockchain',
+          name: 'blockchain-admin',
+          component: () => import('@/views/admin/BlockchainAdminView.vue'),
+          meta: { title: 'Quản trị sổ cái Blockchain', roles: ['ADMIN', 'ENGINEER'], breadcrumb: ['Quản trị', 'Sổ cái Blockchain'] },
+        },
       ],
     },
     {
@@ -313,7 +319,7 @@ router.beforeEach(async (to) => {
   // resolveUser(false) returns null without hitting the API when there is no
   // session hint, so guest-only routes stay request-free for real guests while
   // an existing session still redirects /login to the role home.
-  const user = userStore.user ?? (await resolveUser(false));
+  const user = userStore.user ?? (await resolveUser(requiresAuth));
 
 
   if (requiresAuth && !user) {

@@ -16,6 +16,8 @@ export const useCreateTaskMutation = (batchId: Ref<number>) => {
     mutationFn: (input: CreateTaskInput) => taskService.createTask(batchId.value, input),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tasks', batchId] })
+      queryClient.invalidateQueries({ queryKey: ['events', batchId] })
+      queryClient.invalidateQueries({ queryKey: ['event-review'] })
       queryClient.invalidateQueries({ queryKey: ['batch', batchId] })
     },
   })
@@ -28,6 +30,8 @@ export const useCompleteTaskMutation = (batchId: Ref<number>) => {
       taskService.completeTask(payload.taskId, payload.input),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tasks', batchId] })
+      queryClient.invalidateQueries({ queryKey: ['events', batchId] })
+      queryClient.invalidateQueries({ queryKey: ['event-review'] })
       queryClient.invalidateQueries({ queryKey: ['batch', batchId] })
     },
   })

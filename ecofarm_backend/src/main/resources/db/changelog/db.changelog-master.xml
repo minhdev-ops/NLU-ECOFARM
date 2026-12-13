@@ -1,17 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog
-    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
-    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
         http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
-    <include file="db/changelog/changes/001-create-enums-and-core-tables.xml" relativeToChangelogFile="true"/>
-    <include file="db/changelog/changes/002-create-growth-stages-and-templates.xml" relativeToChangelogFile="true"/>
-    <include file="db/changelog/changes/003-create-farmer-tasks-and-progress.xml" relativeToChangelogFile="true"/>
-    <include file="db/changelog/changes/004-create-qr-code-system.xml" relativeToChangelogFile="true"/>
-    <include file="db/changelog/changes/005-create-qc-vietgap-system.xml" relativeToChangelogFile="true"/>
-    <include file="db/changelog/changes/006-create-verification-and-audit.xml" relativeToChangelogFile="true"/>
-    <include file="db/changelog/changes/007-create-pesticide-tracking.xml" relativeToChangelogFile="true"/>
-    <include file="db/changelog/changes/008-add-indexes-and-constraints.xml" relativeToChangelogFile="true"/>
-    <include file="db/changelog/changes/009-seed-reference-data.xml" relativeToChangelogFile="true"/>
+
+    <include file="db/changes/001-init-schema.sql" relativeToChangelogFile="false"/>
 
 </databaseChangeLog>

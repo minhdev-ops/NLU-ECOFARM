@@ -4,9 +4,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.ecofarm_backend.common.dto.response.AnchorResponse;
 import jakarta.ecofarm_backend.common.enums.AnchorStatus;
-import jakarta.ecofarm_backend.common.enums.SignatureStatus;
+import jakarta.ecofarm_backend.common.enums.EventChainStatus;
 import jakarta.ecofarm_backend.common.enums.VerifyResultStatus;
 import jakarta.ecofarm_backend.common.util.BlockchainChainUtil;
+import jakarta.ecofarm_backend.common.util.BlockchainPayloadUtil;
 import jakarta.ecofarm_backend.config.BlockchainConfig;
 import jakarta.ecofarm_backend.infrastructure.blockchain.BesuClient;
 import jakarta.ecofarm_backend.infrastructure.blockchain.BlockchainClient;
@@ -14,43 +15,31 @@ import jakarta.ecofarm_backend.infrastructure.blockchain.PolygonClient;
 import jakarta.ecofarm_backend.infrastructure.cache.AnchorRootCache;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.CultivationEvent;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.QrCode;
-import jakarta.ecofarm_backend.infrastructure.persistence.entity.QrScanLog;
-import jakarta.ecofarm_backend.infrastructure.persistence.repository.AnchorData;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.TraceData;
-import jakarta.ecofarm_backend.infrastructure.persistence.repository.TraceEventData;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.VerTraceRepository;
 import jakarta.ecofarm_backend.infrastructure.service.MerkleBatchingService;
 import jakarta.ecofarm_backend.infrastructure.service.MerkleTreeService;
 import jakarta.ecofarm_backend.infrastructure.service.ProofBundleView;
 import jakarta.ecofarm_backend.infrastructure.service.QrCodeService;
 import jakarta.ecofarm_backend.infrastructure.service.QrScanLogService;
-import jakarta.ecofarm_backend.infrastructure.service.QrTokenCodec;
-import jakarta.ecofarm_backend.infrastructure.service.QrSigningService;
 import jakarta.ecofarm_backend.infrastructure.service.TraceService;
 import jakarta.ecofarm_backend.infrastructure.service.TraceView;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.eclipse.microprofile.config.inject.ConfigProperty;
-import org.web3j.abi.FunctionEncoder;
-import org.web3j.abi.datatypes.Function;
-import org.web3j.abi.datatypes.generated.Bytes32;
 import org.web3j.crypto.Hash;
-import org.web3j.utils.Numeric;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 
 @ApplicationScoped
 public class TraceServiceImpl implements TraceService {
 
     private static final Logger log = LogManager.getLogger(TraceServiceImpl.class);
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    private static final String GET_MERKLE_ROOT = "getMerkleRoot";
 
     @Inject
     private PolygonClient polygonClient;
@@ -71,12 +60,6 @@ public class TraceServiceImpl implements TraceService {
     private AnchorRootCache anchorRootCache;
 
     @Inject
-    private QrTokenCodec qrTokenCodec;
-
-    @Inject
-    private QrSigningService qrSigningService;
-
-    @Inject
     private VerTraceRepository verTraceRepository;
 
     @Inject
@@ -84,10 +67,6 @@ public class TraceServiceImpl implements TraceService {
 
     @Inject
     private QrScanLogService qrScanLogService;
-
-    @Inject
-    @ConfigProperty(name = "nlu.eco.farm.qr.expiry-days", defaultValue = "7")
-    private Integer qrExpiryDays;
 
     @Override
     public TraceView load(String code) {
@@ -102,66 +81,95 @@ public class TraceServiceImpl implements TraceService {
         List<TraceView.CertificateView> certs = null;
         if (data.getCertificates() != null) {
             certs = data.getCertificates().stream()
-                    .map(c -> new TraceView.CertificateView(c.getCertType(), c.getCertNo(), c.getValidFrom(), c.getValidTo()))
+                    .map(c -> new TraceView.CertificateView(
+                            c.getCertificateType(),
+                            c.getIssuer(),
+                            c.getIssueDate(),
+                            c.getExpiryDate(),
+                            c.getCertificateUrl()))
                     .toList();
         }
         List<TraceView.EventView> timeline = null;
         if (data.getTimeline() != null) {
             timeline = data.getTimeline().stream()
-                    .map(e -> new TraceView.EventView(e.getSeq(), e.getEventType(), e.getStatus(), e.getRecordedAt(), e.getEventHash(), e.getActorRef()))
+                    .map(e -> new TraceView.EventView(
+                            e.getSeq(),
+                            e.getEventType(),
+                            e.getStatus(),
+                            e.getRecordedAt(),
+                            e.getEventHash(),
+                            e.getPrevHash(),
+                            e.getActorRef(),
+                            e.getActorName(),
+                            e.getNotes(),
+                            e.getEventData(),
+                            e.getBesuTxHash(),
+                            e.getBesuBlockNumber(),
+                            e.getMerkleProof()))
                     .toList();
         }
         TraceView.MetricView metric = null;
         if (data.getMetrics() != null) {
-            metric = new TraceView.MetricView(data.getMetrics().getBrix(), data.getMetrics().getAvgWeightKg(), data.getMetrics().getPassed(), data.getMetrics().getInspectedAt());
+            metric = new TraceView.MetricView(
+                    data.getMetrics().getStatus(),
+                    data.getMetrics().getSampleSize(),
+                    data.getMetrics().getPassCount(),
+                    data.getMetrics().getFailCount(),
+                    data.getMetrics().getTestResults(),
+                    data.getMetrics().getInspectedAt());
         }
         List<TraceView.AnchorView> anchors = null;
         if (data.getAnchors() != null) {
             anchors = data.getAnchors().stream()
-                    .map(a -> new TraceView.AnchorView(a.getId(), a.getSnapshotId(), a.getChainId(), a.getContractAddress(), a.getTxHash(), a.getBlockNumber(), a.getConfirmations(), a.getStatus(), a.getAnchoredAt(), a.getExplorerUrl(), a.getRequiredConfirmations()))
+                    .map(a -> new TraceView.AnchorView(
+                            a.getId(),
+                            a.getSnapshotId(),
+                            a.getChainName(),
+                            a.getBlockchainTxHash(),
+                            a.getBlockNumber(),
+                            a.getStatus(),
+                            a.getAnchoredAt(),
+                            a.getExplorerUrl(),
+                            a.getRequiredConfirmations()))
                     .toList();
         }
         List<TraceView.RecallView> recalls = null;
         if (data.getRecalls() != null) {
             recalls = data.getRecalls().stream()
-                    .map(r -> new TraceView.RecallView(r.getReason(), r.getCreatedAt(), r.getRevokeTxHash()))
+                    .map(r -> new TraceView.RecallView(
+                            r.getRecallReason(),
+                            r.getInitiatedAt(),
+                            r.getCompletedAt(),
+                            r.getAffectedQuantity(),
+                            r.getNotes()))
                     .toList();
         }
         return new TraceView(
-                data.getCode(), data.getSerial(), data.getQrStatus(), data.getPackageCode(),
+                data.getQrCode(), data.getQrStatus(), data.getGeneratedAt(), data.getActivatedAt(),
+                data.getPackageCode(), data.getWeightKg(), data.getUnitCount(),
                 data.getBatchId(), data.getBatchCode(), data.getBatchStatus(),
-                data.getSowDate(), data.getHarvestDate(), data.getActivatedAt(), data.getSaltEnc(),
-                data.getGreenhouseId(), data.getGreenhouseCode(), data.getGreenhouseName(),
-                data.getVarietyCode(), data.getVarietyName(),
+                data.getStartDate(), data.getExpectedHarvestDate(), data.getActualHarvestDate(), data.getQuantityPlanted(),
+                data.getGreenhouseId(), data.getGreenhouseName(), data.getGreenhouseLocation(),
+                data.getVarietyName(), data.getVarietyDescription(), data.getGrowthCycleDays(),
                 certs, timeline, metric,
-                data.getMerkleRoot(), data.getLeafCount(), data.getSnapshotId(),
-                data.getSigningKid(), data.getSignedPayload(), data.getSignature(), data.getSignedAt(), data.getSignatureAlg(),
+                data.getRootHash(), data.getEventCount(), data.getSnapshotId(), data.getSnapshotMetadata(),
                 anchors, recalls,
-                data.getBatchActive(), data.getPublishPublic(), data.getRecalled()
+                data.getBatchActive(), data.getRecalled()
         );
     }
 
     @Override
-    public ScanResultView recordScan(String code, String clientIp, String userAgent, int maxScanCount, int distinctIpThreshold, int windowMinutes) {
+    public ScanResultView recordScan(String code, String clientIp, String userAgent,
+                                     int maxScanCount, int distinctIpThreshold, int windowMinutes) {
         try {
             QrCode qr = qrCodeService.findByCode(code);
             if (qr == null) {
                 return null;
             }
             long now = System.currentTimeMillis();
-            int newScanCount = (qr.getScanCount() != null ? qr.getScanCount() : 0) + 1;
-            qr.setScanCount(newScanCount);
-            qr.setLastScannedAt(now);
-            qrCodeService.merge(qr);
+            qrScanLogService.recordScan(qr, clientIp, userAgent, now);
 
-            QrScanLog scanLog = QrScanLog.builder()
-                    .qrCode(qr)
-                    .ipAddr(clientIp)
-                    .userAgent(userAgent)
-                    .scannedAt(now)
-                    .build();
-            qrScanLogService.persist(scanLog);
-
+            int newScanCount = (int) qrScanLogService.countByQrCodeId(qr.getId());
             long windowStart = now - (long) windowMinutes * 60_000L;
             long distinctIps = qrScanLogService.countDistinctIpSince(qr.getId(), windowStart);
             boolean overScanLimit = newScanCount > maxScanCount;
@@ -170,12 +178,19 @@ public class TraceServiceImpl implements TraceService {
 
             String warningMessage = null;
             if (multiIpBurst) {
-                warningMessage = "Cảnh báo bất thường: mã QR được quét từ " + distinctIps + " IP khác nhau trong " + windowMinutes + " phút (nghi ngờ sao chép tem)";
+                warningMessage = "Cảnh báo bất thường: mã QR được quét từ " + distinctIps
+                        + " IP khác nhau trong " + windowMinutes + " phút (nghi ngờ sao chép tem)";
             } else if (overScanLimit) {
-                warningMessage = "Cảnh báo bất thường: mã QR đã được quét " + newScanCount + " lần (vượt ngưỡng " + maxScanCount + " lần)";
+                warningMessage = "Cảnh báo bất thường: mã QR đã được quét " + newScanCount
+                        + " lần (vượt ngưỡng " + maxScanCount + " lần)";
             }
 
-            return ScanResultView.builder().scanCount(newScanCount).lastScannedAt(now).suspicious(suspicious).warningMessage(warningMessage).build();
+            return ScanResultView.builder()
+                    .scanCount(newScanCount)
+                    .lastScannedAt(now)
+                    .suspicious(suspicious)
+                    .warningMessage(warningMessage)
+                    .build();
         } catch (Exception e) {
             log.warn("Không ghi được scan log cho code={}: {}", code, e.getMessage());
             return null;
@@ -186,36 +201,24 @@ public class TraceServiceImpl implements TraceService {
         return batchCode != null ? batchCode : String.valueOf(batchId);
     }
 
-    private BlockchainClient selectClient(Integer chainId) {
-        if (chainId == null) {
-            return null;
-        }
-        if (BlockchainChainUtil.isPublicChain(chainId, blockchainConfig)) {
+    private BlockchainClient selectClient(String chainName) {
+        if (BlockchainChainUtil.isPublicChainName(chainName, blockchainConfig)) {
             return polygonClient;
         }
-        if (BlockchainChainUtil.isPrivateChain(chainId, blockchainConfig)) {
-            return besuClient;
-        }
-        return null;
+        return besuClient;
     }
 
     @Override
-    public String chainName(Integer chainId) {
-        if (BlockchainChainUtil.isPublicChain(chainId, blockchainConfig)) {
+    public String chainDisplayName(String chainName) {
+        if (BlockchainChainUtil.isPublicChainName(chainName, blockchainConfig)) {
             return "Polygon Amoy";
         }
-        if (BlockchainChainUtil.isPrivateChain(chainId, blockchainConfig)) {
+        if (chainName == null || chainName.isBlank()
+                || BlockchainChainUtil.PRIVATE_CHAIN.equalsIgnoreCase(chainName)
+                || "PRIVATE".equalsIgnoreCase(chainName)) {
             return "Besu Private";
         }
-        return chainId != null ? "Chain " + chainId : null;
-    }
-
-    private String buildGetRootCalldata(String batchCode, Long batchId) {
-        String batchIdHash = Hash.sha3String(batchKey(batchCode, batchId));
-        Function function = new Function(GET_MERKLE_ROOT,
-                Collections.singletonList(new Bytes32(Numeric.hexStringToByteArray(batchIdHash))),
-                Collections.emptyList());
-        return FunctionEncoder.encode(function);
+        return chainName;
     }
 
     @Override
@@ -223,8 +226,11 @@ public class TraceServiceImpl implements TraceService {
         long checkedAt = System.currentTimeMillis();
         TraceView.AnchorView anchor = selectAnchor(view.anchors());
 
-        String storedRoot = view.merkleRoot();
-        Integer requiredConfirmations = blockchainConfig.getRequiredConfirmations();
+        String storedRoot = view.rootHash();
+        boolean isPublicAnchor = anchor != null && BlockchainChainUtil.isPublicChainName(anchor.chainName(), blockchainConfig);
+        Integer requiredConfirmations = anchor == null || isPublicAnchor
+                ? blockchainConfig.getRequiredConfirmations()
+                : blockchainConfig.getPrivateRequiredConfirmations();
 
         VerifyResultView.VerifyResultViewBuilder builder = VerifyResultView.builder()
                 .code(code)
@@ -232,60 +238,14 @@ public class TraceServiceImpl implements TraceService {
                 .recalled(Boolean.TRUE.equals(view.recalled()))
                 .storedRoot(storedRoot)
                 .snapshotId(view.snapshotId())
-                .signatureAlg(view.signatureAlg())
                 .requiredConfirmations(requiredConfirmations);
 
         if (anchor != null) {
-            Integer chainId = anchor.chainId();
-            builder.txHash(anchor.txHash())
+            builder.blockchainTxHash(anchor.blockchainTxHash())
                     .blockNumber(anchor.blockNumber())
                     .anchoredAt(anchor.anchoredAt())
                     .explorerUrl(explorerUrl(anchor))
-                    .chain(chainName(chainId))
-                    .chainId(chainId)
-                    .contractAddress(anchor.contractAddress())
-                    .confirmations(anchor.confirmations());
-        }
-
-        QrTokenCodec.ParsedQr token = null;
-        if (view.signedPayload() != null && !view.signedPayload().isBlank()) {
-            if (view.signature() == null || view.signature().isBlank()) {
-                return builder.signature(SignatureStatus.INVALID.name())
-                        .result(VerifyResultStatus.SIGNATURE_INVALID.name())
-                        .message("Tem có payload nhưng thiếu chữ ký").build();
-            }
-            try {
-                token = qrTokenCodec.parse(view.signedPayload());
-            } catch (IllegalArgumentException e) {
-                return builder.signature(SignatureStatus.INVALID.name())
-                        .result(VerifyResultStatus.SIGNATURE_INVALID.name())
-                        .message("Payload QR không hợp lệ").build();
-            }
-            if (!qrSigningService.knowsKey(token.kid())) {
-                return builder.signature(SignatureStatus.UNKNOWN_KEY.name())
-                        .result(VerifyResultStatus.UNKNOWN_KEY.name())
-                        .message("Tem dùng khoá ký chưa được hỗ trợ (kid=" + token.kid() + ")").build();
-            }
-            if (!qrSigningService.verify(token.kid(), view.signedPayload(), view.signature())) {
-                return builder.signature(SignatureStatus.INVALID.name())
-                        .result(VerifyResultStatus.SIGNATURE_INVALID.name())
-                        .message("Chữ ký tem không hợp lệ — tem không do EcoFarm phát hành hoặc đã bị sửa").build();
-            }
-            if (!token.code().equals(view.code())
-                    || (view.batchCode() != null && !token.batchCode().equals(view.batchCode()))
-                    || (view.serial() != null && token.serial() != view.serial())) {
-                return builder.signature(SignatureStatus.INVALID.name())
-                        .result(VerifyResultStatus.MISMATCH.name())
-                        .message("Payload trong tem không khớp dữ liệu tem trong hệ thống").build();
-            }
-            builder.signature(SignatureStatus.VALID.name());
-
-            if (TraceService.isQrExpired(token.iat(), checkedAt / 1000L, qrExpiryDays)) {
-                return builder.result(VerifyResultStatus.EXPIRED.name())
-                        .message("Tem đã hết hạn: QR chỉ có giá trị trong " + qrExpiryDays + " ngày kể từ khi ký").build();
-            }
-        } else {
-            builder.signature(SignatureStatus.LEGACY_UNSIGNED.name());
+                    .chainName(chainDisplayName(anchor.chainName()));
         }
 
         if (storedRoot == null || view.timeline() == null || view.timeline().isEmpty()) {
@@ -293,16 +253,14 @@ public class TraceServiceImpl implements TraceService {
                     .message("Chưa có snapshot Merkle cho mã này").build();
         }
 
-        if (token != null && !token.rootHex().equalsIgnoreCase(storedRoot)) {
-            return builder.result(VerifyResultStatus.STALE.name())
-                    .message("Root trong tem không khớp snapshot hiện tại — tem đã cũ hoặc lô đã được neo lại").build();
-        }
-
-        // Load raw data for merkle computation (CultivationEvent entities needed by MerkleTreeService)
         TraceData rawData = verTraceRepository.load(code);
+        List<CultivationEvent> targetEvents = filterSnapshotEvents(
+                rawData != null ? rawData.getEvents() : List.of(),
+                rawData != null ? rawData.getSnapshotMetadata() : view.snapshotMetadata());
         String computedRoot;
         try {
-            computedRoot = merkleTreeService.buildTree(rawData.getSaltEnc(), rawData.getEvents()).merkleRoot();
+            String salt = rawData != null ? rawData.getBatchCode() : view.batchCode();
+            computedRoot = merkleTreeService.buildTree(salt, targetEvents).merkleRoot();
         } catch (IllegalArgumentException e) {
             return builder.result(VerifyResultStatus.UNAVAILABLE.name())
                     .message("Snapshot không có sự kiện để dựng lại Merkle root").build();
@@ -319,27 +277,21 @@ public class TraceServiceImpl implements TraceService {
                     .message("Chưa có anchor trên blockchain cho snapshot này").build();
         }
 
-        Integer chainId = anchor.chainId();
-        BlockchainClient client = selectClient(chainId);
+        BlockchainClient client = selectClient(anchor.chainName());
         if (client == null) {
             return builder.result(VerifyResultStatus.UNAVAILABLE.name())
-                    .message("Chain " + chainId + " chưa được hỗ trợ xác thực (Polygon Amoy và private chain Besu)").build();
+                    .message("Chain " + anchor.chainName() + " chưa được hỗ trợ xác thực").build();
         }
 
-        String cacheKey = chainId + ":" + anchor.txHash();
+        String cacheKey = (anchor.chainName() != null ? anchor.chainName() : "DEFAULT") + ":" + anchor.blockchainTxHash();
         String onChainRoot = anchorRootCache.get(cacheKey);
         if (onChainRoot == null) {
             try {
-                onChainRoot = extractMerkleRootFromInput(client.getTransactionInput(anchor.txHash()));
+                onChainRoot = BlockchainPayloadUtil.extractMerkleRootFromInput(
+                        client.getTransactionInput(anchor.blockchainTxHash()));
             } catch (Exception e) {
-                log.warn("Không đọc được input giao dịch {} trên chain {}: {}", anchor.txHash(), chainId, e.getMessage());
-            }
-            if (onChainRoot == null && anchor.contractAddress() != null && !anchor.contractAddress().isBlank()) {
-                try {
-                    onChainRoot = normalizeRoot(client.callContract(anchor.contractAddress(), buildGetRootCalldata(view.batchCode(), view.batchId())));
-                } catch (Exception e) {
-                    log.warn("Không đọc được Merkle root từ contract {} trên chain {}: {}", anchor.contractAddress(), chainId, e.getMessage());
-                }
+                log.warn("Không đọc được input giao dịch {} trên chain {}: {}",
+                        anchor.blockchainTxHash(), anchor.chainName(), e.getMessage());
             }
             if (onChainRoot != null) {
                 anchorRootCache.put(cacheKey, onChainRoot);
@@ -348,16 +300,16 @@ public class TraceServiceImpl implements TraceService {
         builder.onChainRoot(onChainRoot);
         if (onChainRoot == null) {
             return builder.result(VerifyResultStatus.UNAVAILABLE.name())
-                    .message("Không đọc được root trên " + chainName(chainId) + ", vui lòng thử lại sau").build();
+                    .message("Không đọc được root trên " + chainDisplayName(anchor.chainName()) + ", vui lòng thử lại sau").build();
         }
 
         int confirmations;
         try {
-            confirmations = client.getConfirmations(anchor.txHash());
+            confirmations = client.getConfirmations(anchor.blockchainTxHash());
         } catch (Exception e) {
-            log.warn("Không đọc được confirmations cho {}: {}", anchor.txHash(), e.getMessage());
+            log.warn("Không đọc được confirmations cho {}: {}", anchor.blockchainTxHash(), e.getMessage());
             return builder.result(VerifyResultStatus.UNAVAILABLE.name())
-                    .message("Không kiểm tra được số block xác nhận trên " + chainName(chainId)).build();
+                    .message("Không kiểm tra được số block xác nhận trên " + chainDisplayName(anchor.chainName())).build();
         }
         builder.confirmations(confirmations);
         if (requiredConfirmations != null && confirmations < requiredConfirmations) {
@@ -377,7 +329,7 @@ public class TraceServiceImpl implements TraceService {
         }
 
         return builder.result(VerifyResultStatus.MATCH.name())
-                .message("Dữ liệu khớp với root trên " + chainName(chainId) + " — xác thực thành công").build();
+                .message("Dữ liệu khớp với root trên " + chainDisplayName(anchor.chainName()) + " — xác thực thành công").build();
     }
 
     @Override
@@ -386,7 +338,7 @@ public class TraceServiceImpl implements TraceService {
             return null;
         }
         return anchors.stream()
-                .filter(a -> a.txHash() != null && !a.txHash().isBlank())
+                .filter(a -> a.blockchainTxHash() != null && !a.blockchainTxHash().isBlank())
                 .max(Comparator.comparingInt(this::anchorScore)
                         .thenComparingLong(a -> a.id() != null ? a.id() : Long.MIN_VALUE))
                 .orElse(null);
@@ -394,7 +346,7 @@ public class TraceServiceImpl implements TraceService {
 
     private int anchorScore(TraceView.AnchorView anchor) {
         int score = 0;
-        if (BlockchainChainUtil.isPublicChain(anchor.chainId(), blockchainConfig)) {
+        if (BlockchainChainUtil.isPublicChainName(anchor.chainName(), blockchainConfig)) {
             score += 100;
         }
         if (AnchorStatus.CONFIRMED.name().equalsIgnoreCase(anchor.status())) {
@@ -403,68 +355,41 @@ public class TraceServiceImpl implements TraceService {
         return score;
     }
 
-    private String extractMerkleRootFromInput(String input) {
-        if (input == null) {
-            return null;
-        }
-        String hex = input.startsWith("0x") || input.startsWith("0X") ? input.substring(2) : input;
-        if (hex.isEmpty() || hex.length() % 2 != 0) {
-            return null;
-        }
-        try {
-            String text = new String(Numeric.hexStringToByteArray(hex), StandardCharsets.UTF_8).trim();
-            if (!text.startsWith("{")) {
-                return null;
-            }
-            JsonNode node = MAPPER.readTree(text);
-            return normalizeRoot(node.path("merkleRoot").asText(null));
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    private String normalizeRoot(String value) {
-        if (value == null) {
-            return null;
-        }
-        String root = value.trim();
-        if (root.startsWith("0x") || root.startsWith("0X")) {
-            root = root.substring(2);
-        }
-        if (!root.matches("^[0-9a-fA-F]{64}$")) {
-            return null;
-        }
-        return "0x" + root.toLowerCase();
-    }
-
     @Override
     public String explorerUrl(TraceView.AnchorView anchor) {
         if (anchor.explorerUrl() != null) {
             return anchor.explorerUrl();
         }
-        if (anchor.txHash() != null && BlockchainChainUtil.isPublicChain(anchor.chainId(), blockchainConfig)) {
-            return blockchainConfig.publicTxUrl(anchor.txHash());
+        if (anchor.blockchainTxHash() != null && BlockchainChainUtil.isPublicChainName(anchor.chainName(), blockchainConfig)) {
+            return blockchainConfig.publicTxUrl(anchor.blockchainTxHash());
         }
         return null;
     }
 
     @Override
     public ProofBundleView buildProof(TraceView view) {
-        TraceData rawData = verTraceRepository.load(view.code());
-        List<String> leafHashes = List.of();
+        TraceData rawData = verTraceRepository.load(view.qrCode());
         List<ProofBundleView.LeafView> leaves = new ArrayList<>();
         List<TraceView.EventView> events = view.timeline() != null ? view.timeline() : List.of();
+        String batchKey = batchKey(view.batchCode(), view.batchId());
 
         if (rawData != null && rawData.getEvents() != null && !rawData.getEvents().isEmpty()) {
             try {
-                MerkleBatchingService.BatchResult batchResult = merkleBatchingService.buildBatch(rawData.getEvents(), rawData.getSaltEnc());
-                leafHashes = batchResult.leafHashes();
+                List<CultivationEvent> targetEvents = filterSnapshotEvents(
+                        rawData.getEvents(),
+                        rawData.getSnapshotMetadata() != null ? rawData.getSnapshotMetadata() : view.snapshotMetadata());
+                MerkleBatchingService.BatchResult batchResult = merkleBatchingService.buildBatch(targetEvents, batchKey);
+                List<String> leafHashes = batchResult.leafHashes();
                 for (int i = 0; i < leafHashes.size(); i++) {
-                    TraceView.EventView ev = i < events.size() ? events.get(i) : null;
+                    CultivationEvent evEntity = i < targetEvents.size() ? targetEvents.get(i) : null;
+                    Integer seq = evEntity != null ? evEntity.getSeq() : (i + 1);
+                    String eventHash = evEntity != null
+                            ? jakarta.ecofarm_backend.common.util.CanonicalJsonUtil.hashJson(evEntity.getEventData())
+                            : (i < events.size() ? events.get(i).eventHash() : null);
                     List<String> proof = batchResult.proofs().get(i);
                     leaves.add(new ProofBundleView.LeafView(
-                            i + 1,
-                            ev != null ? ev.eventHash() : null,
+                            seq,
+                            eventHash,
                             leafHashes.get(i),
                             proof
                     ));
@@ -488,24 +413,23 @@ public class TraceServiceImpl implements TraceService {
         if (selected != null) {
             anchor = AnchorResponse.builder()
                     .id(selected.id())
-                    .chainId(selected.chainId())
-                    .contractAddress(selected.contractAddress())
-                    .txHash(selected.txHash())
+                    .snapshotId(selected.snapshotId())
+                    .chainName(selected.chainName())
+                    .blockchainTxHash(selected.blockchainTxHash())
                     .blockNumber(selected.blockNumber())
-                    .confirmations(selected.confirmations())
                     .status(selected.status())
                     .anchoredAt(selected.anchoredAt())
-                    .explorerUrl(selected.explorerUrl())
+                    .explorerUrl(explorerUrl(selected))
                     .build();
         }
 
         return new ProofBundleView(
                 view.batchCode(),
-                Hash.sha3String(batchKey(view.batchCode(), view.batchId())),
+                Hash.sha3String(batchKey),
                 "keccak256",
                 "RFC8785",
-                view.saltEnc() != null ? String.valueOf(view.saltEnc()) : null,
-                view.merkleRoot(),
+                batchKey,
+                view.rootHash(),
                 leaves,
                 proofEvents,
                 anchor,
@@ -513,14 +437,140 @@ public class TraceServiceImpl implements TraceService {
         );
     }
 
-    private List<String> buildLeafHashes(TraceData data) {
-        if (data == null || data.getEvents() == null || data.getEvents().isEmpty()) {
-            return List.of();
+    @Override
+    public LedgerInspectView inspectLedger(String code, TraceView view) {
+        long now = System.currentTimeMillis();
+        TraceView.AnchorView publicAnchor = selectAnchorByType(view.anchors(), true);
+        TraceView.AnchorView privateAnchor = selectAnchorByType(view.anchors(), false);
+
+        OnChainTxView publicLedger = publicAnchor != null && publicAnchor.blockchainTxHash() != null
+                ? inspectTransaction(publicAnchor.blockchainTxHash(), "polygon")
+                : null;
+        OnChainTxView privateLedger = privateAnchor != null && privateAnchor.blockchainTxHash() != null
+                ? inspectTransaction(privateAnchor.blockchainTxHash(), "besu")
+                : null;
+
+        List<EventLedgerEntryView> eventLedgers = new ArrayList<>();
+        if (view.timeline() != null) {
+            for (TraceView.EventView ev : view.timeline()) {
+                OnChainTxView onChain = (ev.besuTxHash() != null && !ev.besuTxHash().isBlank())
+                        ? inspectTransaction(ev.besuTxHash(), "besu")
+                        : null;
+                eventLedgers.add(EventLedgerEntryView.builder()
+                        .seq(ev.seq())
+                        .eventType(ev.eventType())
+                        .eventHash(ev.eventHash())
+                        .prevHash(ev.prevHash())
+                        .txHash(ev.besuTxHash())
+                        .onChain(onChain)
+                        .build());
+            }
+        }
+
+        return LedgerInspectView.builder()
+                .code(code)
+                .batchCode(view.batchCode())
+                .rootHash(view.rootHash())
+                .publicLedger(publicLedger)
+                .privateLedger(privateLedger)
+                .eventLedgers(eventLedgers)
+                .fetchedAt(now)
+                .build();
+    }
+
+    @Override
+    public OnChainTxView inspectTransaction(String txHash, String chain) {
+        boolean isPublic = chain != null && (
+                "polygon".equalsIgnoreCase(chain.trim())
+                        || "public".equalsIgnoreCase(chain.trim())
+                        || BlockchainChainUtil.isPublicChainName(chain, blockchainConfig));
+        String chainKey = isPublic ? "POLYGON_AMOY" : "BESU_PRIVATE";
+        String display = chainDisplayName(chainKey);
+
+        if (txHash == null || txHash.isBlank()) {
+            return OnChainTxView.builder()
+                    .chain(chainKey)
+                    .chainDisplayName(display)
+                    .txHash(txHash)
+                    .status("UNAVAILABLE")
+                    .error("Thiếu txHash để tra cứu")
+                    .build();
+        }
+
+        try {
+            Map<String, Object> info = isPublic
+                    ? polygonClient.getTransactionInfo(txHash)
+                    : besuClient.getTransactionInfo(txHash);
+            String rawInput = stringOrNull(info.get("rawInputHex"));
+            String extractedRoot = BlockchainPayloadUtil.extractMerkleRootFromInput(rawInput);
+            return OnChainTxView.builder()
+                    .chain(chainKey)
+                    .chainDisplayName(display)
+                    .txHash(txHash)
+                    .status(stringOrNull(info.get("status")))
+                    .blockNumber(longOrNull(info.get("blockNumber")))
+                    .confirmations(longOrNull(info.get("confirmations")))
+                    .gasUsed(longOrNull(info.get("gasUsed")))
+                    .from(stringOrNull(info.get("from")))
+                    .to(stringOrNull(info.get("to")))
+                    .explorerUrl(stringOrNull(info.get("explorerUrl")))
+                    .rawInputHex(rawInput)
+                    .decodedPayload(stringOrNull(info.get("decodedPayload")))
+                    .extractedRoot(extractedRoot)
+                    .build();
+        } catch (Exception e) {
+            log.warn("Không đọc được giao dịch {} trên {}: {}", txHash, chainKey, e.getMessage());
+            return OnChainTxView.builder()
+                    .chain(chainKey)
+                    .chainDisplayName(display)
+                    .txHash(txHash)
+                    .status("UNAVAILABLE")
+                    .explorerUrl(isPublic ? blockchainConfig.publicTxUrl(txHash) : blockchainConfig.privateTxUrl(txHash))
+                    .error("Không kết nối được sổ cái " + display + ": " + e.getMessage())
+                    .build();
+        }
+    }
+
+    private TraceView.AnchorView selectAnchorByType(List<TraceView.AnchorView> anchors, boolean publicChain) {
+        if (anchors == null || anchors.isEmpty()) {
+            return null;
+        }
+        return anchors.stream()
+                .filter(a -> a.blockchainTxHash() != null && !a.blockchainTxHash().isBlank())
+                .filter(a -> BlockchainChainUtil.isPublicChainName(a.chainName(), blockchainConfig) == publicChain)
+                .max(Comparator.comparingInt(this::anchorScore)
+                        .thenComparingLong(a -> a.id() != null ? a.id() : Long.MIN_VALUE))
+                .orElse(null);
+    }
+
+    private static String stringOrNull(Object val) {
+        return val instanceof String s ? s : (val != null ? String.valueOf(val) : null);
+    }
+
+    private static Long longOrNull(Object val) {
+        if (val instanceof Long l) return l;
+        if (val instanceof Number n) return n.longValue();
+        return null;
+    }
+
+    private List<CultivationEvent> filterSnapshotEvents(List<CultivationEvent> allEvents, String metadata) {
+        if (allEvents == null || allEvents.isEmpty() || metadata == null || metadata.isBlank()) {
+            return allEvents != null ? allEvents : List.of();
         }
         try {
-            return merkleTreeService.buildTree(data.getSaltEnc(), data.getEvents()).leafHashes();
-        } catch (IllegalArgumentException e) {
-            return List.of();
+            JsonNode meta = MAPPER.readTree(metadata);
+            if (!meta.hasNonNull("fromSeq") || !meta.hasNonNull("toSeq")) {
+                return allEvents;
+            }
+            int fromSeq = meta.get("fromSeq").asInt();
+            int toSeq = meta.get("toSeq").asInt();
+            List<CultivationEvent> subset = allEvents.stream()
+                    .filter(e -> e.getSeq() != null && e.getSeq() >= fromSeq && e.getSeq() <= toSeq)
+                    .filter(e -> e.getStatus() == null || e.getStatus() == EventChainStatus.CONFIRMED)
+                    .toList();
+            return subset.isEmpty() ? allEvents : subset;
+        } catch (Exception e) {
+            return allEvents;
         }
     }
 }

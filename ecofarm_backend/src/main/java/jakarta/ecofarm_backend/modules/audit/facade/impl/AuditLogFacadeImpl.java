@@ -1,6 +1,7 @@
 package jakarta.ecofarm_backend.modules.audit.facade.impl;
 
 import jakarta.ecofarm_backend.common.dto.request.AuditLogCriteria;
+import jakarta.ecofarm_backend.common.dto.response.AuditLogResponse;
 import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
 import jakarta.ecofarm_backend.common.dto.response.PageResponse;
 import jakarta.ecofarm_backend.common.enums.ErrorCode;
@@ -8,7 +9,6 @@ import jakarta.ecofarm_backend.common.exception.EntityNotFoundException;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.AuditLog;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.User;
 import jakarta.ecofarm_backend.infrastructure.service.AuditLogService;
-import jakarta.ecofarm_backend.common.dto.response.AuditLogResponse;
 import jakarta.ecofarm_backend.modules.audit.facade.AuditLogFacade;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -54,10 +54,12 @@ public class AuditLogFacadeImpl implements AuditLogFacade {
                 .actorName(actor != null ? actor.getFullName() : null)
                 .actorEmail(actor != null ? actor.getEmail() : null)
                 .action(log.getAction())
-                .entity(log.getEntity())
+                .entityType(log.getEntityType())
                 .entityId(log.getEntityId())
-                .detail(log.getDetail())
-                .ipAddr(log.getIpAddr())
+                .changes(log.getChanges())
+                .ipAddress(log.getIpAddress())
+                .userAgent(log.getUserAgent())
+                .timestamp(log.getTimestamp())
                 .createdAt(log.getCreatedAt())
                 .build();
     }

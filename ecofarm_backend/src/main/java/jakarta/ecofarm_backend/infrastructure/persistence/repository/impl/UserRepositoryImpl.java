@@ -83,19 +83,26 @@ public class UserRepositoryImpl implements UserRepository {
     }
 
     @Override
-    public List<User> findActiveWorkerPage(Long lastIndex, int limit) {
-        String jpql = """
+    public List<User> findActiveWorkerPage(String role, Long lastIndex, int limit) {
+        StringBuilder jpql = new StringBuilder("""
             SELECT DISTINCT u
             FROM User u
             LEFT JOIN FETCH u.roles
             WHERE u.isActive = true
-              AND EXISTS (SELECT r FROM Role r WHERE r MEMBER OF u.roles AND r.roleName = :role)
-              AND (:lastIndex IS NULL OR u.id < :lastIndex)
-            ORDER BY u.id DESC
-        """;
-        TypedQuery<User> query = this.entityManager.createQuery(jpql, User.class)
-                .setParameter("role", RoleEnum.FARMER)
-                .setParameter("lastIndex", lastIndex);
+              AND EXISTS (SELECT r FROM Role r WHERE r MEMBER OF u.roles AND r.roleName IN :roles)
+        """);
+        if (lastIndex != null && lastIndex > 0) {
+            jpql.append(" AND u.id < :lastIndex");
+        }
+        jpql.append(" ORDER BY u.id DESC");
+        RoleEnum roleFilter = role == null || role.isBlank() ? null : parseRole(role);
+        TypedQuery<User> query = this.entityManager.createQuery(jpql.toString(), User.class)
+                .setParameter("roles", roleFilter == null
+                        ? List.of(RoleEnum.FARMER, RoleEnum.QUALITY_CONTROL)
+                        : List.of(roleFilter));
+        if (lastIndex != null && lastIndex > 0) {
+            query.setParameter("lastIndex", lastIndex);
+        }
         query.setMaxResults(limit);
         return query.getResultList();
     }
@@ -114,7 +121,8 @@ public class UserRepositoryImpl implements UserRepository {
         }
         criteria.getKeywordFilter().ifPresent(value ->
                 jpql.append(" AND (LOWER(u.fullName) LIKE :keyword OR LOWER(u.email) LIKE :keyword)"));
-        jpql.append(" AND (:lastId IS NULL OR u.id < :lastId) ORDER BY u.id DESC");
+        criteria.getLastIdFilter().ifPresent(value -> jpql.append(" AND u.id < :lastId"));
+        jpql.append(" ORDER BY u.id DESC");
 
         TypedQuery<User> query = this.entityManager.createQuery(jpql.toString(), User.class);
         if (role != null) {
@@ -122,7 +130,7 @@ public class UserRepositoryImpl implements UserRepository {
         }
         criteria.getKeywordFilter().ifPresent(value ->
                 query.setParameter("keyword", "%" + value.trim().toLowerCase() + "%"));
-        query.setParameter("lastId", criteria.getLastIdFilter().orElse(null));
+        criteria.getLastIdFilter().ifPresent(value -> query.setParameter("lastId", value));
         query.setMaxResults(BaseCriteria.LENGTH + 1);
         return query.getResultList();
     }

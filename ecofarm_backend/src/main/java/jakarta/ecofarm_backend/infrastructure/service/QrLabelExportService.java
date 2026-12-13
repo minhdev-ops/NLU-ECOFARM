@@ -9,11 +9,11 @@ public interface QrLabelExportService {
 
     String generateRandomCode();
 
-    String buildTraceUrl(String frontendBaseUrl, String code);
+    String buildTraceUrl(String frontendBaseUrl, String qrCode);
 
     String buildTraceUrl(String frontendBaseUrl, QrCode qr);
 
-    QrLabelView buildLabelPreview(Batch batch, Long packageId, QrCode qr, String frontendBaseUrl);
+    QrLabelView buildLabelPreview(Batch batch, Long packageId, QrCode qr, Integer serial, String frontendBaseUrl);
 
     byte[] exportPdf(Batch batch, List<QrCode> codes, boolean reprint, String frontendBaseUrl);
 

@@ -1,6 +1,5 @@
 package jakarta.ecofarm_backend.modules.batch.dto;
 
-import java.time.LocalDateTime;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -17,18 +16,18 @@ public class BatchListItemResponse {
     private String status;
     private Boolean locked;
     private Long greenhouseId;
-    private String greenhouseCode;
     private String greenhouseName;
     private Long varietyId;
     private String varietyName;
-    private String sowDate;
-    private String harvestDate;
-    private LocalDateTime pollinationDate;
-    private String expectedHarvestDate;
+    private Long startDate;
+    private Long expectedHarvestDate;
+    private Long actualHarvestDate;
+    private Integer quantityPlanted;
+    private String notes;
+    private Long pollinationDate;
     private Long createdBy;
-    private LocalDateTime activatedAt;
     private Long workerCount;
     private Long version;
-    private LocalDateTime createdAt;
-    private LocalDateTime updatedAt;
+    private Long createdAt;
+    private Long updatedAt;
 }

@@ -1,15 +1,9 @@
 package jakarta.ecofarm_backend.infrastructure.persistence.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.ecofarm_backend.common.enums.BatchEvent;
 import jakarta.ecofarm_backend.common.enums.BatchStatus;
-import jakarta.inject.Inject;
 import jakarta.persistence.*;
-import com.fasterxml.jackson.annotation.JsonIgnore;
-
-import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.List;
-
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -18,17 +12,17 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.experimental.SuperBuilder;
 
+import java.util.ArrayList;
+import java.util.List;
+
 @Entity
-@Table(name = "batches")
+@Table(name = "batches", uniqueConstraints = @UniqueConstraint(name = "uk_batches_batch_code", columnNames = "batch_code"))
 @Getter
 @Setter
 @SuperBuilder
 @AllArgsConstructor
 @NoArgsConstructor
 public class Batch extends BaseEntity {
-
-    @Column(name = "batch_code", unique = true)
-    private String batchCode;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
     @JoinColumn(name = "greenhouse_id", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
@@ -40,39 +34,45 @@ public class Batch extends BaseEntity {
     @JsonIgnore
     private Variety variety;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "status")
-    @Setter(AccessLevel.NONE)
-    private BatchStatus status;
-
-    @Column(name = "publish_public")
-    private boolean publishPublic;
-
-    @Column(name = "sow_date")
-    private LocalDate sowDate;
-
-    @Column(name = "harvest_date")
-    private LocalDate harvestDate;
-
-    @Column(name = "salt_enc")
-    private Long saltEnc;
-
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
-    @JoinColumn(name = "created_by",
-            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @JoinColumn(name = "created_by_user_id", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @JsonIgnore
     private User createdBy;
 
-    @Column(name = "activated_at")
-    private Long activatedAt;
+    @Column(name = "batch_code", nullable = false, unique = true, length = 100)
+    private String batchCode;
+
+    @Column(name = "start_date")
+    private Long startDate;
+
+    @Column(name = "expected_harvest_date")
+    private Long expectedHarvestDate;
+
+    @Column(name = "actual_harvest_date")
+    private Long actualHarvestDate;
+
+    @Column(name = "quantity_planted")
+    private Integer quantityPlanted;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 50)
+    @Setter(AccessLevel.NONE)
+    private BatchStatus status;
+
+    @Column(name = "notes", columnDefinition = "TEXT")
+    private String notes;
 
     @OneToMany(mappedBy = "batch", fetch = FetchType.LAZY)
     @Builder.Default
-    List<BatchAssignment> batchAssignments=new ArrayList<>();
+    private List<BatchAssignment> batchAssignments = new ArrayList<>();
 
     @OneToMany(mappedBy = "batch", fetch = FetchType.LAZY)
     @Builder.Default
     private List<CultivationEvent> cultivationEvents = new ArrayList<>();
+
+    @OneToMany(mappedBy = "batch", fetch = FetchType.LAZY)
+    @Builder.Default
+    private List<BatchTask> batchTasks = new ArrayList<>();
 
     @OneToMany(mappedBy = "batch", fetch = FetchType.LAZY)
     @Builder.Default

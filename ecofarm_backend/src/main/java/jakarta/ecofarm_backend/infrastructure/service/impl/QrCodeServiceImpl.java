@@ -35,8 +35,8 @@ public class QrCodeServiceImpl implements QrCodeService {
     }
 
     @Override
-    public List<QrCode> findByPackageIdOrderBySerialAsc(Long packageId, Integer fromSerial, Integer toSerial) {
-        return this.qrCodeRepository.findByPackageIdOrderBySerialAsc(packageId, fromSerial, toSerial);
+    public List<QrCode> findByPackageIdOrderByIdAsc(Long packageId) {
+        return this.qrCodeRepository.findByPackageIdOrderByIdAsc(packageId);
     }
 
     @Override

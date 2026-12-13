@@ -12,6 +12,7 @@ import jakarta.ecofarm_backend.modules.batch.dto.BatchDetailResponse;
 import jakarta.ecofarm_backend.modules.batch.dto.BatchListItemResponse;
 import jakarta.ecofarm_backend.modules.batch.dto.HarvestResponse;
 import jakarta.ecofarm_backend.modules.batch.dto.QcResponse;
+import jakarta.ecofarm_backend.modules.batch.dto.TransitionBatchStatusRequest;
 import jakarta.ecofarm_backend.modules.batch.dto.UpdateBatchRequest;
 import jakarta.ecofarm_backend.common.dto.response.AuditLogResponse;
 import jakarta.ecofarm_backend.common.dto.response.WorkerSummaryResponse;
@@ -32,7 +33,9 @@ public interface BatchFacade {
 
     BaseResponse<Boolean> deleteBatch(Long batchId);
 
-    BaseResponse<CursorPageResponse<WorkerSummaryResponse>> findBatchWorkers(Long lastIndex);
+    BaseResponse<BatchDetailResponse> transitionStatus(Long batchId, TransitionBatchStatusRequest request);
+
+    BaseResponse<CursorPageResponse<WorkerSummaryResponse>> findBatchWorkers(Long lastIndex, String role);
 
     BaseResponse<CursorPageResponse<WorkerSummaryResponse>> findAssignedWorkersByBatchId(Long batchId, Long lastIndex);
 

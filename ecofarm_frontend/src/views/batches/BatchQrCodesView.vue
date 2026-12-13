@@ -148,10 +148,21 @@ const focus = computed(() => ({
       : 'chưa phát hành tem',
   tone: 'tech' as const,
   items: [
-    { label: 'Đã ký số', value: String(data.value?.signedCodes ?? 0) },
+    { label: 'Đã in', value: String(data.value?.printedCodes ?? 0) },
     { label: 'Lượt quét tem', value: String(data.value?.totalScans ?? 0) },
   ],
 }))
+
+const statusBadge = (value: string | null | undefined) => {
+  switch (value) {
+    case 'PRINTED':
+      return { variant: 'success' as const, label: 'Đã in' }
+    case 'SUPERSEDED':
+      return { variant: 'muted' as const, label: 'Đã thay thế' }
+    default:
+      return { variant: 'warning' as const, label: 'Chưa in' }
+  }
+}
 
 const goPrint = () => {
   router.push({ name: 'batch-activation-detail', params: { id: batchId.value } })
@@ -246,27 +257,27 @@ onMounted(() => {
             <tr>
               <th scope="col">STT</th>
               <th scope="col">Mã tem</th>
-              <th scope="col">Ký số</th>
+              <th scope="col">Trạng thái</th>
               <th scope="col">Lượt quét</th>
-              <th scope="col">In lại</th>
+              <th scope="col">Ngày kích hoạt</th>
               <th scope="col" class="text-end">Truy xuất</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="item in items" :key="item.code">
+            <tr v-for="item in items" :key="item.qrCode">
               <td class="qr-serial">{{ item.serial }}</td>
               <td>
-                <button type="button" class="qr-code" :title="item.code" @click="copyCode(item.code)">
-                  {{ item.code }}
+                <button type="button" class="qr-code" :title="item.qrCode" @click="copyCode(item.qrCode)">
+                  {{ item.qrCode }}
                   <span class="qr-code__hint">{{
-                    copiedCode === item.code ? 'Đã sao chép' : 'Sao chép'
+                    copiedCode === item.qrCode ? 'Đã sao chép' : 'Sao chép'
                   }}</span>
                 </button>
               </td>
               <td>
                 <SoftBadge
-                  :variant="item.signed ? 'success' : 'muted'"
-                  :label="item.signed ? 'Đã ký' : 'Chưa ký'"
+                  :variant="statusBadge(item.status).variant"
+                  :label="statusBadge(item.status).label"
                 />
               </td>
               <td class="qr-scan">
@@ -275,7 +286,7 @@ onMounted(() => {
                   formatMoment(item.lastScannedAt)
                 }}</span>
               </td>
-              <td>{{ item.reprintCount ?? 0 }}</td>
+              <td>{{ formatMoment(item.activatedAt) }}</td>
               <td class="text-end">
                 <a :href="item.traceUrl" target="_blank" rel="noopener noreferrer" class="qr-open">
                   Mở trang tra cứu
@@ -288,16 +299,16 @@ onMounted(() => {
 
       <!-- Dưới 1200px: thẻ -->
       <div class="qr-cards">
-        <article v-for="item in items" :key="item.code" class="ef-mcard">
+        <article v-for="item in items" :key="item.qrCode" class="ef-mcard">
           <div class="ef-mcard__head">
             <span class="ef-mcard__code">Tem #{{ item.serial }}</span>
             <SoftBadge
-              :variant="item.signed ? 'success' : 'muted'"
-              :label="item.signed ? 'Đã ký' : 'Chưa ký'"
+              :variant="statusBadge(item.status).variant"
+              :label="statusBadge(item.status).label"
             />
           </div>
           <div class="ef-mcard__meta">
-            <div><dt>Mã tem</dt><dd class="qr-code-text">{{ item.code }}</dd></div>
+            <div><dt>Mã tem</dt><dd class="qr-code-text">{{ item.qrCode }}</dd></div>
             <div>
               <dt>Lượt quét</dt>
               <dd>
@@ -309,8 +320,8 @@ onMounted(() => {
             </div>
           </div>
           <div class="ef-mcard__actions">
-            <button type="button" class="btn btn-sm btn-outline-secondary" @click="copyCode(item.code)">
-              {{ copiedCode === item.code ? 'Đã sao chép' : 'Sao chép mã' }}
+            <button type="button" class="btn btn-sm btn-outline-secondary" @click="copyCode(item.qrCode)">
+              {{ copiedCode === item.qrCode ? 'Đã sao chép' : 'Sao chép mã' }}
             </button>
             <a
               :href="item.traceUrl"

@@ -8,7 +8,8 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.TypedQuery;
 
-import java.time.LocalDate;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 @Stateless
@@ -19,15 +20,15 @@ public class CertificateRepositoryImpl implements CertificateRepository {
 
     private void appendFilters(StringBuilder jpql, CertificateCriteria criteria) {
         criteria.getGreenhouseFilter().ifPresent(value -> jpql.append(" AND c.greenhouse.id = :greenhouseId"));
-        criteria.getExpiringFilter().ifPresent(value -> jpql.append(" AND c.validTo >= :fromDate AND c.validTo <= :toDate"));
+        criteria.getExpiringFilter().ifPresent(value -> jpql.append(" AND c.expiryDate >= :fromMs AND c.expiryDate <= :toMs"));
     }
 
     private void bindFilters(TypedQuery<?> query, CertificateCriteria criteria) {
         criteria.getGreenhouseFilter().ifPresent(value -> query.setParameter("greenhouseId", value));
         criteria.getExpiringFilter().ifPresent(value -> {
-            LocalDate fromDate = LocalDate.now();
-            query.setParameter("fromDate", fromDate);
-            query.setParameter("toDate", fromDate.plusDays(value));
+            Instant now = Instant.now();
+            query.setParameter("fromMs", now.toEpochMilli());
+            query.setParameter("toMs", now.plus(value, ChronoUnit.DAYS).toEpochMilli());
         });
     }
 
@@ -39,11 +40,12 @@ public class CertificateRepositoryImpl implements CertificateRepository {
                 WHERE c.isActive = true
                 """);
         appendFilters(jpql, criteria);
-        jpql.append(" AND (:lastId IS NULL OR c.id < :lastId) ORDER BY c.id DESC");
+        criteria.getLastIdFilter().ifPresent(value -> jpql.append(" AND c.id < :lastId"));
+        jpql.append(" ORDER BY c.id DESC");
 
         TypedQuery<Certificate> query = em.createQuery(jpql.toString(), Certificate.class);
         bindFilters(query, criteria);
-        query.setParameter("lastId", criteria.getLastIdFilter().orElse(null));
+        criteria.getLastIdFilter().ifPresent(value -> query.setParameter("lastId", value));
         query.setMaxResults(CertificateCriteria.LENGTH + 1);
         return query.getResultList();
     }
@@ -56,25 +58,6 @@ public class CertificateRepositoryImpl implements CertificateRepository {
         TypedQuery<Long> query = em.createQuery(jpql.toString(), Long.class);
         bindFilters(query, criteria);
         return query.getSingleResult();
-    }
-
-    @Override
-    public boolean existsByCertNo(String certNo) {
-        return existsByCertNoAndIdNot(certNo, null);
-    }
-
-    @Override
-    public boolean existsByCertNoAndIdNot(String certNo, Long id) {
-        StringBuilder jpql = new StringBuilder("SELECT COUNT(c) FROM Certificate c WHERE c.certNo = :certNo");
-        if (id != null) {
-            jpql.append(" AND c.id <> :id");
-        }
-        TypedQuery<Long> query = em.createQuery(jpql.toString(), Long.class);
-        query.setParameter("certNo", certNo);
-        if (id != null) {
-            query.setParameter("id", id);
-        }
-        return query.getSingleResult() > 0;
     }
 
     @Override

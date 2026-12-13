@@ -14,7 +14,13 @@ contract EventLogAnchor {
     mapping(uint256 => bytes32) public eventHashes;
     mapping(uint256 => bytes32) public prevHashes;
 
+    mapping(bytes32 => uint256) public batchLengths;
+    mapping(bytes32 => bytes32) public batchChainRoots;
+    mapping(bytes32 => mapping(uint256 => bytes32)) public batchEventHashes;
+    mapping(bytes32 => mapping(uint256 => bytes32)) public batchPrevHashes;
+
     event HashAppended(uint256 indexed index, bytes32 eventHash, bytes32 prevHash, uint256 timestamp);
+    event BatchHashAppended(bytes32 indexed batchId, uint256 indexed index, bytes32 eventHash, bytes32 prevHash, uint256 timestamp);
     event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
 
     modifier onlyOwner() {
@@ -55,6 +61,37 @@ contract EventLogAnchor {
 
     function getLength() external view returns (uint256) {
         return length;
+    }
+
+    function appendBatchHash(bytes32 batchId, bytes32 eventHash, bytes32 prevHash) external onlyOwner {
+        uint256 len = batchLengths[batchId];
+        if (len > 0 && prevHash != batchEventHashes[batchId][len - 1]) {
+            revert BadPrevHash(len, batchEventHashes[batchId][len - 1], prevHash);
+        }
+        if (len == 0 && prevHash != bytes32(0)) {
+            revert BadPrevHash(0, bytes32(0), prevHash);
+        }
+
+        batchEventHashes[batchId][len] = eventHash;
+        batchPrevHashes[batchId][len] = prevHash;
+        batchChainRoots[batchId] = keccak256(abi.encodePacked(batchChainRoots[batchId], eventHash));
+        batchLengths[batchId] = len + 1;
+
+        emit BatchHashAppended(batchId, len, eventHash, prevHash, block.timestamp);
+    }
+
+    function getBatchChainRoot(bytes32 batchId) external view returns (bytes32) {
+        return batchChainRoots[batchId];
+    }
+
+    function getBatchHashAt(bytes32 batchId, uint256 index) external view returns (bytes32 eventHash, bytes32 prevHash) {
+        uint256 len = batchLengths[batchId];
+        if (index >= len) revert IndexOutOfBounds(index, len);
+        return (batchEventHashes[batchId][index], batchPrevHashes[batchId][index]);
+    }
+
+    function getBatchLength(bytes32 batchId) external view returns (uint256) {
+        return batchLengths[batchId];
     }
 
     function transferOwnership(address newOwner) external onlyOwner {

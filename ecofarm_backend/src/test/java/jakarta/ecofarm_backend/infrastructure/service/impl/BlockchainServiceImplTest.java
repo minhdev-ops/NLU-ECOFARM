@@ -1,27 +1,28 @@
 package jakarta.ecofarm_backend.infrastructure.service.impl;
 
-import jakarta.ecofarm_backend.infrastructure.service.AnchorStatusView;
-import jakarta.ecofarm_backend.infrastructure.service.ReconciliationPageView;
-import jakarta.ecofarm_backend.infrastructure.service.ReconciliationView;
 import jakarta.ecofarm_backend.common.enums.AnchorStatus;
 import jakarta.ecofarm_backend.common.enums.BatchStatus;
 import jakarta.ecofarm_backend.common.enums.ErrorCode;
 import jakarta.ecofarm_backend.common.exception.ConflictException;
 import jakarta.ecofarm_backend.common.exception.EntityNotFoundException;
+import jakarta.ecofarm_backend.common.util.BlockchainChainUtil;
 import jakarta.ecofarm_backend.config.BlockchainConfig;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Anchor;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Batch;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.MerkleSnapshot;
 import jakarta.ecofarm_backend.infrastructure.service.AnchorService;
+import jakarta.ecofarm_backend.infrastructure.service.AnchorStatusView;
 import jakarta.ecofarm_backend.infrastructure.service.BatchService;
 import jakarta.ecofarm_backend.infrastructure.service.MerkleSnapshotService;
 import jakarta.ecofarm_backend.infrastructure.service.OutboxEventService;
+import jakarta.ecofarm_backend.infrastructure.service.ReconciliationPageView;
 import jakarta.ecofarm_backend.infrastructure.service.ReconciliationService;
+import jakarta.ecofarm_backend.infrastructure.service.ReconciliationView;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
-import java.util.Map;
+import java.util.Optional;
 
 import static jakarta.ecofarm_backend.support.TestDoubles.inject;
 import static jakarta.ecofarm_backend.support.TestDoubles.proxy;
@@ -36,9 +37,10 @@ class BlockchainServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        snapshot = MerkleSnapshot.builder().id(3L).merkleRoot("0xROOT")
+        snapshot = MerkleSnapshot.builder().id(3L).rootHash("0xROOT").eventCount(5)
                 .batch(Batch.builder().id(1L).batchCode("DL-1").build()).build();
-        anchor = Anchor.builder().id(4L).status(AnchorStatus.CONFIRMED).txHash("0xHASH").snapshot(snapshot).build();
+        anchor = Anchor.builder().id(4L).chainName(BlockchainChainUtil.PRIVATE_CHAIN)
+                .status(AnchorStatus.CONFIRMED).blockchainTxHash("0xHASH").snapshot(snapshot).build();
         persisted = 0;
         outboxPersisted = 0;
 
@@ -62,7 +64,7 @@ class BlockchainServiceImplTest {
         inject(service, "outboxEventService", proxy(OutboxEventService.class, (p, m, a) -> switch (m.getName()) {
             case "findNextSeqByBatchIdHash" -> 1;
             case "persist" -> { outboxPersisted++; yield null; }
-            case "findLatestProcessedByBatchIdHash" -> java.util.Optional.empty();
+            case "findLatestProcessedByBatchIdHash" -> Optional.empty();
             default -> throw new AssertionError("Unexpected: " + m.getName());
         }));
     }
@@ -89,12 +91,11 @@ class BlockchainServiceImplTest {
 
     @Test
     void documentsCurrentNegativePageCrash() {
-
         assertThrows(IndexOutOfBoundsException.class, () -> service.getReconciliation(-1, 10, false));
     }
 
     @Test
-    void noSnapshotReportsDraftBatchAndPendingPublicChain() {
+    void noSnapshotReportsBatchAndPendingPublicChain() {
         snapshot = null;
         AnchorStatusView status = service.getAnchorStatus(1L);
         assertEquals("ACTIVE", status.batchStatus());
@@ -109,7 +110,6 @@ class BlockchainServiceImplTest {
         AnchorStatusView status = service.getAnchorStatus(1L);
         assertTrue(status.privateChain().finalized());
         assertEquals("0xHASH", status.privateChain().txHash());
-
         assertEquals("PENDING", status.publicChain().status());
         assertEquals(1, status.attempts());
         assertEquals("ACTIVE", status.batchStatus());
@@ -117,10 +117,10 @@ class BlockchainServiceImplTest {
 
     @Test
     void publicAnchorDoesNotLeakIntoPrivateChain() {
-        Anchor privateAnchor = Anchor.builder().id(4L).chainId(1337).status(AnchorStatus.CONFIRMED)
-                .txHash("0xPRIVATE").build();
-        Anchor publicAnchor = Anchor.builder().id(9L).chainId(80002).status(AnchorStatus.CONFIRMED)
-                .txHash("0xPUBLIC").build();
+        Anchor privateAnchor = Anchor.builder().id(4L).chainName(BlockchainChainUtil.PRIVATE_CHAIN)
+                .status(AnchorStatus.CONFIRMED).blockchainTxHash("0xPRIVATE").build();
+        Anchor publicAnchor = Anchor.builder().id(9L).chainName(BlockchainChainUtil.PUBLIC_CHAIN)
+                .status(AnchorStatus.CONFIRMED).blockchainTxHash("0xPUBLIC").build();
         inject(service, "anchorService", proxy(AnchorService.class, (p, m, a) -> switch (m.getName()) {
             case "findBySnapshotId" -> List.of(privateAnchor, publicAnchor);
             default -> throw new AssertionError("Unexpected: " + m.getName());
@@ -130,7 +130,7 @@ class BlockchainServiceImplTest {
 
         assertEquals("0xPRIVATE", status.privateChain().txHash());
         assertTrue(status.privateChain().finalized());
-        assertEquals("0xPUBLIC", status.publicChain().txHash());
+        assertEquals("0xPUBLIC", status.publicChain().blockchainTxHash());
         assertEquals("CONFIRMED", status.publicChain().status());
     }
 
@@ -163,5 +163,46 @@ class BlockchainServiceImplTest {
     void missingAnchorIsNotFound() {
         anchor = null;
         assertThrows(EntityNotFoundException.class, () -> service.retryAnchor(4L));
+    }
+
+    @Test
+    void retryAnchorMovesAnchorFailedBatchBackToAnchoring() {
+        anchor.applyStatus(AnchorStatus.FAILED);
+        Batch failedBatch = Batch.builder().id(1L).batchCode("DL-1").status(BatchStatus.ANCHOR_FAILED).build();
+        snapshot.setBatch(failedBatch);
+        java.util.concurrent.atomic.AtomicReference<Batch> savedBatch = new java.util.concurrent.atomic.AtomicReference<>();
+        inject(service, "batchService", proxy(BatchService.class, (p, m, a) -> switch (m.getName()) {
+            case "findById" -> failedBatch;
+            case "save" -> { savedBatch.set((Batch) a[0]); yield a[0]; }
+            default -> null;
+        }));
+
+        Anchor result = service.retryAnchor(4L);
+        assertEquals(AnchorStatus.PENDING, result.getStatus());
+        assertEquals(BatchStatus.ANCHORING, failedBatch.getStatus());
+        assertSame(failedBatch, savedBatch.get());
+    }
+
+    @Test
+    void triggerProcessOutboxRequeuesFailedBeforeProcessing() {
+        java.util.List<String> order = new java.util.ArrayList<>();
+        inject(service, "outboxEventService", proxy(OutboxEventService.class, (p, m, a) -> {
+            if ("requeueFailed".equals(m.getName())) {
+                order.add("requeueFailed");
+                return 3;
+            }
+            return null;
+        }));
+        inject(service, "anchoringService", proxy(jakarta.ecofarm_backend.infrastructure.service.BlockchainAnchoringService.class, (p, m, a) -> {
+            if ("processOutbox".equals(m.getName())) {
+                order.add("processOutbox");
+            }
+            return null;
+        }));
+
+        jakarta.ecofarm_backend.infrastructure.service.OutboxProcessView view = service.triggerProcessOutbox();
+        assertEquals(java.util.List.of("requeueFailed", "processOutbox"), order);
+        assertTrue(view.triggered());
+        assertTrue(view.message().contains("3"));
     }
 }

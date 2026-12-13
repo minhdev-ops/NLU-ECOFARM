@@ -2,6 +2,7 @@ package jakarta.ecofarm_backend.infrastructure.service.impl;
 
 import jakarta.ecofarm_backend.common.dto.request.EventPageCriteria;
 import jakarta.ecofarm_backend.common.enums.EventReviewStatus;
+import jakarta.ecofarm_backend.common.util.CanonicalJsonUtil;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.CultivationEvent;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.CultivationEventRepository;
 import jakarta.ecofarm_backend.infrastructure.service.CultivationEventService;
@@ -35,8 +36,18 @@ public class CultivationEventServiceImpl implements CultivationEventService {
     }
 
     @Override
+    public Optional<CultivationEvent> findTopByBatchIdOrderBySeqDesc(Long batchId) {
+        return this.cultivationEventRepository.findTopByBatchIdOrderBySeqDesc(batchId);
+    }
+
+    @Override
     public Optional<CultivationEvent> findById(Long id) {
         return cultivationEventRepository.findById(id);
+    }
+
+    @Override
+    public Optional<CultivationEvent> findLatestAmendment(Long originalEventId) {
+        return cultivationEventRepository.findLatestAmendment(originalEventId);
     }
 
     @Override
@@ -56,31 +67,22 @@ public class CultivationEventServiceImpl implements CultivationEventService {
 
     @Override
     public CultivationEvent save(CultivationEvent event) {
-        if (event.getId() == null) {
+        if (event.getId() == null && (event.getPrevHash() == null || event.getPrevHash().isBlank())) {
             applyPrevHash(event);
         }
         return this.cultivationEventRepository.save(event);
     }
 
-    /**
-     * Hash chain: event mới phải trỏ tới eventHash của event cuối cùng trong batch.
-     * Event đầu tiên của batch dùng GENESIS_PREV_HASH (0x000...0).
-     */
     private void applyPrevHash(CultivationEvent event) {
         if (event.getBatch() == null || event.getBatch().getId() == null) {
             event.setPrevHash(GENESIS_PREV_HASH);
             return;
         }
-        CultivationEvent lastEvent = this.cultivationEventRepository
+        String lastHash = this.cultivationEventRepository
                 .findTopByBatchIdOrderBySeqDesc(event.getBatch().getId())
+                .map(CultivationEvent::getEventData)
+                .map(CanonicalJsonUtil::hashJson)
                 .orElse(null);
-        event.setPrevHash(lastEvent != null && lastEvent.getEventHash() != null
-                ? lastEvent.getEventHash()
-                : GENESIS_PREV_HASH);
-    }
-
-    @Override
-    public Optional<CultivationEvent> findByClientEventId(String clientEventId) {
-        return this.cultivationEventRepository.findByClientEventId(clientEventId);
+        event.setPrevHash(lastHash != null ? lastHash : GENESIS_PREV_HASH);
     }
 }

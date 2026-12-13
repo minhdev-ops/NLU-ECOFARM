@@ -58,7 +58,7 @@ public class MerkleSnapshotRepositoryImpl implements MerkleSnapshotRepository {
         }
         TypedQuery<MerkleSnapshot> q = em.createQuery(
             "select s from MerkleSnapshot s where s.batch.id = :batchId "
-                    + "and lower(s.merkleRoot) = lower(:merkleRoot) order by s.id desc",
+                    + "and lower(s.rootHash) = lower(:merkleRoot) order by s.id desc",
             MerkleSnapshot.class);
         q.setParameter("batchId", batchId);
         q.setParameter("merkleRoot", merkleRoot);

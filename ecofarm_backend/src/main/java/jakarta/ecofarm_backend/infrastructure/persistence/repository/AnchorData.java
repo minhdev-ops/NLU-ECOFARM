@@ -14,11 +14,9 @@ import lombok.Setter;
 public class AnchorData {
     private Long id;
     private Long snapshotId;
-    private Integer chainId;
-    private String contractAddress;
-    private String txHash;
+    private String chainName;
+    private String blockchainTxHash;
     private Long blockNumber;
-    private Integer confirmations;
     private String status;
     private Long anchoredAt;
     private String explorerUrl;

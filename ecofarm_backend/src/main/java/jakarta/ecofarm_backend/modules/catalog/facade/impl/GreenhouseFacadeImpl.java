@@ -59,12 +59,15 @@ public class GreenhouseFacadeImpl implements GreenhouseFacade {
     @Override
     @Transactional
     public BaseResponse<GreenhouseResponse> createGreenhouse(GreenhouseRequest request) {
-        if (greenhouseService.existsByCode(request.getCode())) {
+        String code = request.getCode().trim().toUpperCase();
+        String name = request.getName().trim();
+        if (Boolean.TRUE.equals(greenhouseService.existsByCode(code))
+                || Boolean.TRUE.equals(greenhouseService.existsByName(name))) {
             throw new ConflictException(ErrorCode.CODE_EXISTS);
         }
 
         Greenhouse greenhouse = new Greenhouse();
-        applyRequest(greenhouse, request);
+        applyRequest(greenhouse, request, code);
         greenhouseService.save(greenhouse);
 
         return BaseResponse.build(toResponse(greenhouse, 0L));
@@ -82,17 +85,23 @@ public class GreenhouseFacadeImpl implements GreenhouseFacade {
             throw new ConflictException(ErrorCode.VERSION_CONFLICT);
         }
 
-        boolean codeChanged = !greenhouse.getCode().equals(request.getCode());
-        if (codeChanged && greenhouseService.countBatches(id) > 0) {
+        String code = request.getCode().trim().toUpperCase();
+        Long batchCount = greenhouseService.countBatches(id);
+        if (greenhouse.getCode() != null && !code.equalsIgnoreCase(greenhouse.getCode()) && batchCount > 0) {
             throw new ConflictException(ErrorCode.CATALOG_CODE_LOCKED);
         }
-        if (codeChanged && greenhouseService.existsByCodeAndIdNot(request.getCode(), id)) {
+        if (Boolean.TRUE.equals(greenhouseService.existsByCodeAndIdNot(code, id))) {
             throw new ConflictException(ErrorCode.CODE_EXISTS);
         }
 
-        applyRequest(greenhouse, request);
+        String name = request.getName().trim();
+        if (!name.equalsIgnoreCase(greenhouse.getName()) && Boolean.TRUE.equals(greenhouseService.existsByNameAndIdNot(name, id))) {
+            throw new ConflictException(ErrorCode.CODE_EXISTS);
+        }
+
+        applyRequest(greenhouse, request, code);
         Greenhouse updated = greenhouseService.save(greenhouse);
-        return BaseResponse.build(toResponse(updated, greenhouseService.countBatches(id)));
+        return BaseResponse.build(toResponse(updated, batchCount));
     }
 
     @Override
@@ -113,15 +122,18 @@ public class GreenhouseFacadeImpl implements GreenhouseFacade {
         return BaseResponse.build(true);
     }
 
-    private void applyRequest(Greenhouse greenhouse, GreenhouseRequest request) {
-        greenhouse.setCode(request.getCode().trim());
+    private void applyRequest(Greenhouse greenhouse, GreenhouseRequest request, String normalizedCode) {
+        greenhouse.setCode(normalizedCode);
         greenhouse.setName(request.getName().trim());
-        greenhouse.setGpsLat(request.getGpsLat() == null ? null : request.getGpsLat().doubleValue());
-        greenhouse.setGpsLng(request.getGpsLng() == null ? null : request.getGpsLng().doubleValue());
-        greenhouse.setAreaM2(request.getAreaM2() == null ? null : request.getAreaM2().doubleValue());
-        greenhouse.applyStatus(request.getStatus() == null
+        greenhouse.setLocation(request.getLocation() == null || request.getLocation().isBlank()
+                ? null : request.getLocation().trim());
+        greenhouse.setGpsLat(request.getGpsLat());
+        greenhouse.setGpsLng(request.getGpsLng());
+        greenhouse.setAreaSqm(request.getAreaSqm());
+        GreenhouseStatus parsedStatus = request.getStatus() == null
                 ? GreenhouseStatus.ACTIVE
-                : GreenhouseStatus.fromString(request.getStatus()));
+                : GreenhouseStatus.fromString(request.getStatus());
+        greenhouse.applyStatus(parsedStatus != null ? parsedStatus : GreenhouseStatus.ACTIVE);
         if (request.getActive() != null) {
             greenhouse.setActive(request.getActive());
         }
@@ -132,9 +144,10 @@ public class GreenhouseFacadeImpl implements GreenhouseFacade {
                 .id(greenhouse.getId())
                 .code(greenhouse.getCode())
                 .name(greenhouse.getName())
+                .location(greenhouse.getLocation())
                 .gpsLat(greenhouse.getGpsLat())
                 .gpsLng(greenhouse.getGpsLng())
-                .areaM2(greenhouse.getAreaM2())
+                .areaSqm(greenhouse.getAreaSqm())
                 .status(greenhouse.getStatus())
                 .batchCount(batchCount)
                 .active(greenhouse.isActive())

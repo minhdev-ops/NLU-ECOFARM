@@ -61,6 +61,7 @@ public class PackagingResource {
 
     @GET
     @Path("/{batchId}/qr/label")
+    @RequireRoles({"PACKER", "ENGINEER", "ADMIN", "QUALITY_CONTROL", "USER"})
     @Operation(summary = "Lấy URL tem QR đã ký cho web xem trước", description = "Trả đúng URL /t/{code 24 ký tự}?p=...&s=... mà app Flutter xác thực. Tem chưa có sẽ được sinh và ký theo Merkle snapshot của lô.")
     public BaseResponse<QrLabelResponse> getQrLabel(@PathParam("batchId") Long batchId, @QueryParam("serial") @DefaultValue("1") Integer serial) {
         return packagingFacade.previewQrLabel(batchId, serial);

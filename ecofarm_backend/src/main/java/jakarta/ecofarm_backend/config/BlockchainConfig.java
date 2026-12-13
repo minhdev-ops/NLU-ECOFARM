@@ -5,23 +5,25 @@ import jakarta.enterprise.context.ApplicationScoped;
 @ApplicationScoped
 public class BlockchainConfig {
 
-    private String privateRpcEndpoint = "http://localhost:8545";
+    private String privateRpcEndpoint = EnvConfig.getKey("PRIVATE_RPC_ENDPOINT", "http://localhost:8545");
 
-    private String privateNetworkId = "1337";
+    private String privateNetworkId = EnvConfig.getKey("PRIVATE_NETWORK_ID", "1337");
 
     private String privateAccountKey = EnvConfig.getKey("PRIVATE_ACCOUNT_KEY");
 
     private String privateContractAddress = EnvConfig.getKey("PRIVATE_CONTRACT_ADDRESS");
 
-    private Long privateGasPrice = 1000000000L;
+    private Long privateGasPrice = parseLongOrDefault("PRIVATE_GAS_PRICE", 1000000000L);
+
+    private Integer privateRequiredConfirmations = EnvConfig.getInt("PRIVATE_REQUIRED_CONFIRMATIONS", 1);
 
     private String publicRpcEndpoint = EnvConfig.getKey("PUBLIC_RPC_ENDPOINT", "https://polygon-amoy-bor-rpc.publicnode.com");
 
     private Integer publicChainId = EnvConfig.getInt("PUBLIC_CHAIN_ID", 80002);
 
-    private Long gasPrice = 30000000000L;
+    private Long gasPrice = parseLongOrDefault("PUBLIC_GAS_PRICE", 30000000000L);
 
-    private Integer requiredConfirmations = 12;
+    private Integer requiredConfirmations = EnvConfig.getInt("PUBLIC_REQUIRED_CONFIRMATIONS", 12);
 
     private String publicAccountKey = EnvConfig.getKey("PUBLIC_ACCOUNT_KEY");
 
@@ -46,10 +48,24 @@ public class BlockchainConfig {
     public void setPublicChainId(Integer publicChainId) { this.publicChainId = publicChainId; }
     public Long getPrivateGasPrice() { return privateGasPrice; }
     public void setPrivateGasPrice(Long privateGasPrice) { this.privateGasPrice = privateGasPrice; }
+    public Integer getPrivateRequiredConfirmations() { return privateRequiredConfirmations; }
+    public void setPrivateRequiredConfirmations(Integer privateRequiredConfirmations) { this.privateRequiredConfirmations = privateRequiredConfirmations; }
     public Long getGasPrice() { return gasPrice; }
     public void setGasPrice(Long gasPrice) { this.gasPrice = gasPrice; }
     public Integer getRequiredConfirmations() { return requiredConfirmations; }
     public void setRequiredConfirmations(Integer requiredConfirmations) { this.requiredConfirmations = requiredConfirmations; }
+
+    private static Long parseLongOrDefault(String key, long def) {
+        String raw = EnvConfig.getKey(key);
+        if (raw == null || raw.isBlank()) {
+            return def;
+        }
+        try {
+            return Long.parseLong(raw.trim());
+        } catch (NumberFormatException e) {
+            return def;
+        }
+    }
     public String getPublicAccountKey(){return publicAccountKey; }
     public void setPublicAccountKey(String publicAccountKey){this.publicAccountKey=publicAccountKey;}
     public String getPrivateExplorerUrl() { return privateExplorerUrl; }

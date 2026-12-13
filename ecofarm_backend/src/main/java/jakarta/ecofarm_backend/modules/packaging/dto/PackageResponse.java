@@ -6,6 +6,8 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+import java.math.BigDecimal;
+
 @Getter
 @Builder
 @NoArgsConstructor
@@ -16,7 +18,9 @@ public class PackageResponse {
     @Positive
     private Long batchId;
     private String packageCode;
+    private BigDecimal weightKg;
     private Integer unitCount;
+    private String notes;
     @Positive
     private Long packedBy;
     @Positive

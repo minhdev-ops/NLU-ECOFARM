@@ -42,6 +42,7 @@ const invalidate = (queryClient: ReturnType<typeof useQueryClient>) => {
   queryClient.invalidateQueries({ queryKey: ['events'] })
   queryClient.invalidateQueries({ queryKey: ['event-review'] })
   queryClient.invalidateQueries({ queryKey: ['batch'] })
+  queryClient.invalidateQueries({ queryKey: ['tasks'] })
 }
 
 export const useApproveEventMutation = () => {
@@ -66,6 +67,14 @@ export const useReassignApproverMutation = () => {
   return useMutation({
     mutationFn: ({ id, input }: { id: number; input: ReassignApproverInput }) =>
       eventService.reassignApprover(id, input),
+    onSuccess: () => invalidate(queryClient),
+  })
+}
+
+export const useConvertEventToTaskMutation = () => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => eventService.convertToTask(id),
     onSuccess: () => invalidate(queryClient),
   })
 }

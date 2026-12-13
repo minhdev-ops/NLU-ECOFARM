@@ -27,10 +27,10 @@ export const eventService = {
    * Backend chỉ nhận JPEG/PNG/WEBP/PDF ≤ 20MB và kiểm tra cả magic bytes, nên
    * lỗi định dạng sẽ trả về message tiếng Việt của backend — hiển thị nguyên văn.
    */
-  uploadAttachment: (eventId: number, file: File, capturedAt?: number) => {
+  uploadAttachment: (eventId: number, file: File, description?: string) => {
     const body = new FormData()
     body.append('eventId', String(eventId))
-    if (capturedAt) body.append('capturedAt', String(capturedAt))
+    if (description?.trim()) body.append('description', description.trim())
     body.append('file', file)
     return axios
       .post<ApiResponse<boolean>>(`${API_V1}/event-attachments`, body, {
@@ -72,5 +72,10 @@ export const eventService = {
   amend: (id: number, input: AmendEventInput) =>
     axios
       .post<ApiResponse<CultivationEvent>>(`${API_V1}/events/${id}/amend`, input)
+      .then((r) => r.data.data),
+
+  convertToTask: (id: number) =>
+    axios
+      .post<ApiResponse<CultivationEvent>>(`${API_V1}/events/${id}/convert-to-task`)
       .then((r) => r.data.data),
 }

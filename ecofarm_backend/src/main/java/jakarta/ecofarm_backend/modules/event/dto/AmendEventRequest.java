@@ -1,7 +1,7 @@
 package jakarta.ecofarm_backend.modules.event.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import jakarta.ecofarm_backend.common.enums.AmendReason;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
@@ -15,11 +15,6 @@ import java.util.Map;
 @NoArgsConstructor
 public class AmendEventRequest {
 
-    @NotBlank
-    @Size(max = 64, message = "clientEventId must be at most 64 characters")
-    private String clientEventId;
-
-    @NotBlank
     @Size(max = 64, message = "occurredAt must be at most 64 characters")
     private String occurredAt;
 
@@ -27,8 +22,10 @@ public class AmendEventRequest {
     private Map<String, Object> data;
 
     @NotNull
-    private AmendReason reasonCode;
+    @JsonAlias("reasonCode")
+    private AmendReason amendReason;
 
-    @Size(max = 1000, message = "Note must be at most 1000 characters")
-    private String note;
+    @Size(max = 1000, message = "Notes must be at most 1000 characters")
+    @JsonAlias("note")
+    private String notes;
 }

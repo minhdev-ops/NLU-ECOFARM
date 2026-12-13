@@ -18,7 +18,7 @@ public interface UserRepository {
 
     Optional<User> findByEmail(String email);
 
-    List<User> findActiveWorkerPage(Long lastIndex, int limit);
+    List<User> findActiveWorkerPage(String role, Long lastIndex, int limit);
 
     List<User> findPage(UserCriteria criteria);
 

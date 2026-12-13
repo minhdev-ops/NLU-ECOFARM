@@ -1,32 +1,29 @@
 package jakarta.ecofarm_backend.modules.catalog.dto;
 
 import jakarta.ecofarm_backend.common.enums.GreenhouseStatus;
-import jakarta.validation.constraints.Positive;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+
+import java.math.BigDecimal;
 
 @Builder
 @Getter
 @AllArgsConstructor
 @NoArgsConstructor
 public class GreenhouseResponse {
-    @Positive
     private Long id;
     private String code;
     private String name;
-    private Double gpsLat;
-    private Double gpsLng;
-    private Double areaM2;
+    private String location;
+    private BigDecimal gpsLat;
+    private BigDecimal gpsLng;
+    private BigDecimal areaSqm;
     private GreenhouseStatus status;
-    @Positive
     private Long batchCount;
     private Boolean active;
-    @Positive
     private Long version;
-    @Positive
     private Long createdAt;
-    @Positive
     private Long updatedAt;
 }

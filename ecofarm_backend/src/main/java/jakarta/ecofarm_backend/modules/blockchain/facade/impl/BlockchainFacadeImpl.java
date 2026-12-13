@@ -1,9 +1,5 @@
 package jakarta.ecofarm_backend.modules.blockchain.facade.impl;
 
-import jakarta.ecofarm_backend.infrastructure.service.ProofVerificationRequest;
-import jakarta.ecofarm_backend.infrastructure.service.ProofVerificationView;
-import jakarta.ecofarm_backend.common.annotation.DatabaseTransactional;
-import jakarta.ecofarm_backend.common.dto.response.AnchorResponse;
 import jakarta.ecofarm_backend.common.dto.response.PageResponse;
 import jakarta.ecofarm_backend.common.dto.response.PrivateChainStatus;
 import jakarta.ecofarm_backend.common.dto.response.ProofBundle;
@@ -22,12 +18,15 @@ import jakarta.ecofarm_backend.infrastructure.service.OutboxProcessView;
 import jakarta.ecofarm_backend.infrastructure.service.PolygonConfirmationsView;
 import jakarta.ecofarm_backend.infrastructure.service.PolygonStatusView;
 import jakarta.ecofarm_backend.infrastructure.service.ProofBundleView;
+import jakarta.ecofarm_backend.infrastructure.service.ProofVerificationRequest;
+import jakarta.ecofarm_backend.infrastructure.service.ProofVerificationView;
+import jakarta.ecofarm_backend.infrastructure.service.RecallCommand;
 import jakarta.ecofarm_backend.infrastructure.service.ReconciliationPageView;
 import jakarta.ecofarm_backend.infrastructure.service.ReconciliationView;
-import jakarta.ecofarm_backend.infrastructure.service.RecallCommand;
 import jakarta.ecofarm_backend.infrastructure.service.TransactionDetailView;
 import jakarta.ecofarm_backend.infrastructure.service.UserService;
 import jakarta.ecofarm_backend.modules.blockchain.dto.AnchorStatusResponse;
+import jakarta.ecofarm_backend.modules.blockchain.dto.DailyAnchorRunResponse;
 import jakarta.ecofarm_backend.modules.blockchain.dto.OutboxProcessResponse;
 import jakarta.ecofarm_backend.modules.blockchain.dto.PolygonConfirmationsResponse;
 import jakarta.ecofarm_backend.modules.blockchain.dto.PolygonStatusResponse;
@@ -96,8 +95,9 @@ public class BlockchainFacadeImpl implements BlockchainFacade {
         if (view.snapshot() != null) {
             response.snapshot(AnchorStatusResponse.SnapshotInfo.builder()
                     .id(view.snapshot().id())
-                    .merkleRoot(view.snapshot().merkleRoot())
-                    .leafCount(view.snapshot().leafCount())
+                    .rootHash(view.snapshot().rootHash())
+                    .eventCount(view.snapshot().eventCount())
+                    .snapshotAt(view.snapshot().snapshotAt())
                     .build());
         }
         if (view.privateChain() != null) {
@@ -111,9 +111,8 @@ public class BlockchainFacadeImpl implements BlockchainFacade {
             response.publicChain(PublicChainStatus.builder()
                     .id(chain.id())
                     .snapshotId(chain.snapshotId())
-                    .chainId(chain.chainId())
-                    .contractAddress(chain.contractAddress())
-                    .txHash(chain.txHash())
+                    .chainName(chain.chainName())
+                    .blockchainTxHash(chain.blockchainTxHash())
                     .blockNumber(chain.blockNumber())
                     .confirmations(chain.confirmations())
                     .status(chain.status())
@@ -209,6 +208,17 @@ public class BlockchainFacadeImpl implements BlockchainFacade {
     }
 
     @Override
+    public PolygonStatusResponse getBesuStatus() throws Exception {
+        PolygonStatusView view = blockchainService.getBesuStatus();
+        return PolygonStatusResponse.builder()
+                .connected(view.connected())
+                .chainId(view.chainId())
+                .currentBlockNumber(view.currentBlockNumber())
+                .error(view.error())
+                .build();
+    }
+
+    @Override
     public PolygonConfirmationsResponse getPolygonConfirmations(String txHash) throws Exception {
         PolygonConfirmationsView view = blockchainService.getPolygonConfirmations(txHash);
         return PolygonConfirmationsResponse.builder()
@@ -243,6 +253,24 @@ public class BlockchainFacadeImpl implements BlockchainFacade {
                 .elapsedMs(view.elapsedMs())
                 .message(view.message())
                 .build();
+    }
+
+    @Override
+    public DailyAnchorRunResponse triggerDailyAnchor() {
+        var summary = blockchainService.triggerDailyAnchor();
+        return DailyAnchorRunResponse.builder()
+                .batchesScanned(summary.batchesScanned())
+                .batchesAnchored(summary.batchesAnchored())
+                .totalEventsAnchored(summary.totalEventsAnchored())
+                .snapshotIds(summary.snapshotIds())
+                .errors(summary.errors())
+                .build();
+    }
+
+    @Override
+    @Transactional
+    public Anchor anchorToPolygon(Long batchId) {
+        return blockchainService.anchorToPolygon(batchId);
     }
 
     @Override

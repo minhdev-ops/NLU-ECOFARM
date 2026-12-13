@@ -52,7 +52,7 @@ public class AnchorServiceImpl implements AnchorService {
     }
 
     @Override
-    public Optional<Anchor> findLatestByChainIdAndSnapshotIsNull(Integer chainId) {
-        return this.anchorRepository.findLatestByChainIdAndSnapshotIsNull(chainId);
+    public Optional<Anchor> findLatestByChainName(String chainName) {
+        return this.anchorRepository.findLatestByChainName(chainName);
     }
 }

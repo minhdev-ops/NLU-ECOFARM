@@ -19,10 +19,10 @@ public class QrScanLogServiceImpl implements QrScanLogService {
     }
 
     @Override
-    public void recordScan(QrCode qrCode, String ipAddr, String userAgent, long scannedAt) {
+    public void recordScan(QrCode qrCode, String scannerIp, String userAgent, long scannedAt) {
         QrScanLog scanLog = QrScanLog.builder()
                 .qrCode(qrCode)
-                .ipAddr(ipAddr)
+                .scannerIp(scannerIp)
                 .userAgent(userAgent)
                 .scannedAt(scannedAt)
                 .build();
@@ -32,5 +32,15 @@ public class QrScanLogServiceImpl implements QrScanLogService {
     @Override
     public long countDistinctIpSince(Long qrCodeId, long sinceEpochMillis) {
         return this.qrScanLogRepository.countDistinctIpSince(qrCodeId, sinceEpochMillis);
+    }
+
+    @Override
+    public long countByQrCodeId(Long qrCodeId) {
+        return this.qrScanLogRepository.countByQrCodeId(qrCodeId);
+    }
+
+    @Override
+    public long countByPackageId(Long packageId) {
+        return this.qrScanLogRepository.countByPackageId(packageId);
     }
 }

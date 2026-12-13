@@ -7,8 +7,10 @@ import jakarta.ecofarm_backend.common.dto.response.CursorPageResponse;
 import jakarta.ecofarm_backend.modules.batch.dto.AssignWorkersRequest;
 import jakarta.ecofarm_backend.modules.batch.dto.CreateBatchRequest;
 import jakarta.ecofarm_backend.modules.batch.dto.HarvestRequest;
+import jakarta.ecofarm_backend.modules.batch.dto.QcResponse;
 import jakarta.ecofarm_backend.modules.batch.dto.RecordQcRequest;
 import jakarta.ecofarm_backend.modules.batch.dto.ReviewQcRequest;
+import jakarta.ecofarm_backend.modules.batch.dto.TransitionBatchStatusRequest;
 import jakarta.ecofarm_backend.modules.batch.dto.BatchDetailResponse;
 import jakarta.ecofarm_backend.modules.batch.dto.BatchListItemResponse;
 import jakarta.ecofarm_backend.modules.batch.dto.HarvestResponse;
@@ -61,8 +63,9 @@ public class BatchResource {
     @GET
     @Path("/workers")
     @RequireRoles({"ADMIN", "ENGINEER", "PACKER", "QUALITY_CONTROL"})
-    public BaseResponse<CursorPageResponse<WorkerSummaryResponse>> findBatchWorkers(@QueryParam("lastIndex") Long lastIndex) {
-        return batchFacade.findBatchWorkers(lastIndex);
+    public BaseResponse<CursorPageResponse<WorkerSummaryResponse>> findBatchWorkers(@QueryParam("lastIndex") Long lastIndex,
+                                                                                   @QueryParam("role") String role) {
+        return batchFacade.findBatchWorkers(lastIndex, role);
     }
 
     @GET
@@ -121,6 +124,14 @@ public class BatchResource {
     }
 
     @POST
+    @Path("/{id}/status")
+    @RequireRoles({"ENGINEER"})
+    public BaseResponse<BatchDetailResponse> transitionStatus(@PathParam("id") @Positive Long id,
+                                                              @Valid TransitionBatchStatusRequest request) {
+        return batchFacade.transitionStatus(id, request);
+    }
+
+    @POST
     @Path("/{id}/qc")
     @RequireRoles({"ENGINEER", "QUALITY_CONTROL"})
     public BaseResponse<QcResponse> recordQc(@PathParam("id") @Positive Long id, @Valid RecordQcRequest request) {
@@ -143,7 +154,7 @@ public class BatchResource {
 
     @POST
     @Path("/{id}/harvest")
-    @RequireRoles({"ENGINEER", "FARMER"})
+    @RequireRoles({"ENGINEER", "QUALITY_CONTROL"})
     public BaseResponse<HarvestResponse> harvestBatch(@PathParam("id") @Positive Long id, @Valid HarvestRequest request) {
         return batchFacade.harvestBatch(id, request);
     }

@@ -17,8 +17,6 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 
-import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
 import java.util.List;
 
 @ApplicationScoped
@@ -50,10 +48,6 @@ public class CertificateFacadeImpl implements CertificateFacade {
     @Override
     @Transactional
     public BaseResponse<CertificateResponse> createCertificate(CertificateRequest request) {
-        if (certificateService.existsByCertNo(request.getCertNo().trim())) {
-            throw new ConflictException(ErrorCode.CERT_NO_EXISTS);
-        }
-
         Certificate certificate = new Certificate();
         applyRequest(certificate, request);
         certificateService.save(certificate);
@@ -70,9 +64,6 @@ public class CertificateFacadeImpl implements CertificateFacade {
         if (request.getVersion() != null && !request.getVersion().equals(certificate.getVersion())) {
             throw new ConflictException(ErrorCode.VERSION_CONFLICT);
         }
-        if (certificateService.existsByCertNoAndIdNot(request.getCertNo().trim(), id)) {
-            throw new ConflictException(ErrorCode.CERT_NO_EXISTS);
-        }
 
         applyRequest(certificate, request);
         Certificate updated = certificateService.save(certificate);
@@ -85,44 +76,39 @@ public class CertificateFacadeImpl implements CertificateFacade {
             throw new EntityNotFoundException(ErrorCode.GREENHOUSE_NOT_FOUND);
         }
 
-        LocalDate from;
-        LocalDate to;
-        try {
-            from = LocalDate.parse(request.getValidFrom());
-            to = LocalDate.parse(request.getValidTo());
-        } catch (DateTimeParseException e) {
-            throw new ConflictException(ErrorCode.INVALID_DATE);
-        }
-        if (to.isBefore(from)) {
+        if (request.getIssueDate() != null && request.getExpiryDate() != null
+                && request.getExpiryDate() < request.getIssueDate()) {
             throw new ConflictException(ErrorCode.INVALID_DATE);
         }
 
         certificate.setGreenhouse(greenhouse);
-        certificate.setCertType(request.getCertType());
-        certificate.setCertNo(request.getCertNo().trim());
-        certificate.setValidFrom(from);
-        certificate.setValidTo(to);
-        certificate.setFileKey(request.getFileKey() == null || request.getFileKey().isBlank()
-                ? null : request.getFileKey().trim());
+        certificate.setCertificateType(request.getCertificateType().trim());
+        certificate.setIssuer(trimOrNull(request.getIssuer()));
+        certificate.setIssueDate(request.getIssueDate());
+        certificate.setExpiryDate(request.getExpiryDate());
+        certificate.setCertificateUrl(trimOrNull(request.getCertificateUrl()));
         if (request.getActive() != null) {
             certificate.setActive(request.getActive());
         }
+    }
+
+    private String trimOrNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     private CertificateResponse toResponse(Certificate certificate) {
         return CertificateResponse.builder()
                 .id(certificate.getId())
                 .greenhouseId(certificate.getGreenhouse() == null ? null : certificate.getGreenhouse().getId())
-                .certType(certificate.getCertType())
-                .certNo(certificate.getCertNo())
-                .validFrom(certificate.getValidFrom() == null ? null : certificate.getValidFrom().toString())
-                .validTo(certificate.getValidTo() == null ? null : certificate.getValidTo().toString())
-                .fileKey(certificate.getFileKey())
+                .certificateType(certificate.getCertificateType())
+                .issuer(certificate.getIssuer())
+                .issueDate(certificate.getIssueDate())
+                .expiryDate(certificate.getExpiryDate())
+                .certificateUrl(certificate.getCertificateUrl())
                 .active(certificate.isActive())
                 .version(certificate.getVersion())
                 .createdAt(certificate.getCreatedAt())
                 .updatedAt(certificate.getUpdatedAt())
-                .downloadUrl(null)
                 .build();
     }
 }

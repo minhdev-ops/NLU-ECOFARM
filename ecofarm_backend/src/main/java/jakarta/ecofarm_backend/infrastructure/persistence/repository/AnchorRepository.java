@@ -21,5 +21,5 @@ public interface AnchorRepository {
 
     List<Anchor> findBySnapshotId(Long snapshotId);
 
-    Optional<Anchor> findLatestByChainIdAndSnapshotIsNull(Integer chainId);
+    Optional<Anchor> findLatestByChainName(String chainName);
 }

@@ -7,6 +7,7 @@ import java.util.Map;
 public enum TaskStatus {
     ASSIGNED,
     COMPLETED,
+    UNCOMPLETED,
     CANCELLED;
 
     private static final Map<TaskStatus, Map<TaskAction, TaskStatus>> TRANSITIONS;
@@ -17,6 +18,7 @@ public enum TaskStatus {
                 TaskAction.COMPLETE, COMPLETED,
                 TaskAction.CANCEL, CANCELLED));
         map.put(COMPLETED, transitions());
+        map.put(UNCOMPLETED, transitions());
         map.put(CANCELLED, transitions());
         TRANSITIONS = Collections.unmodifiableMap(map);
     }

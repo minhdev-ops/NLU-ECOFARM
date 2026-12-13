@@ -17,25 +17,27 @@ public class AuditLogRepositoryImpl implements AuditLogRepository {
     @PersistenceContext
     private EntityManager em;
 
+    @Override
     public void persist(AuditLog log) {
         em.persist(log);
     }
 
+    @Override
     public AuditLog findById(Long id) {
         return em.find(AuditLog.class, id);
     }
 
     @Override
-    public List<AuditLog> findByEntityAndEntityIdInOrderByIdDesc(String entity, Collection<Long> entityIds, int limit) {
+    public List<AuditLog> findByEntityAndEntityIdInOrderByIdDesc(String entityType, Collection<Long> entityIds, int limit) {
         if (entityIds == null || entityIds.isEmpty()) {
             return List.of();
         }
         return em.createQuery(
                         "select a from AuditLog a left join fetch a.actor "
-                                + "where a.entity = :entity and a.entityId in :entityIds "
+                                + "where a.entityType = :entityType and a.entityId in :entityIds "
                                 + "order by a.id desc",
                         AuditLog.class)
-                .setParameter("entity", entity)
+                .setParameter("entityType", entityType)
                 .setParameter("entityIds", entityIds)
                 .setMaxResults(limit)
                 .getResultList();
@@ -44,10 +46,10 @@ public class AuditLogRepositoryImpl implements AuditLogRepository {
     private static final String SEARCH_WHERE = """
             WHERE (:actorId IS NULL OR a.actor.id = :actorId)
               AND (:action IS NULL OR a.action = :action)
-              AND (:entity IS NULL OR a.entity = :entity)
+              AND (:entityType IS NULL OR a.entityType = :entityType)
               AND (:from IS NULL OR a.createdAt >= :from)
               AND (:to IS NULL OR a.createdAt <= :to)
-              AND (:keyword IS NULL OR LOWER(a.detail) LIKE :keyword
+              AND (:keyword IS NULL OR LOWER(a.changes) LIKE :keyword
                    OR a.actor.id IN (SELECT u.id FROM User u
                                      WHERE LOWER(u.fullName) LIKE :keyword
                                         OR LOWER(u.email) LIKE :keyword))
@@ -79,12 +81,12 @@ public class AuditLogRepositoryImpl implements AuditLogRepository {
     }
 
     @Override
-    public List<AuditLog> findByEntityAndEntityIdOrderByIdDesc(String entity, Long entityId, int limit) {
+    public List<AuditLog> findByEntityAndEntityIdOrderByIdDesc(String entityType, Long entityId, int limit) {
         return em.createQuery(
                         "select a from AuditLog a left join fetch a.actor "
-                                + "where a.entity = :entity and a.entityId = :entityId order by a.id desc",
+                                + "where a.entityType = :entityType and a.entityId = :entityId order by a.id desc",
                         AuditLog.class)
-                .setParameter("entity", entity)
+                .setParameter("entityType", entityType)
                 .setParameter("entityId", entityId)
                 .setMaxResults(limit)
                 .getResultList();
@@ -92,14 +94,14 @@ public class AuditLogRepositoryImpl implements AuditLogRepository {
 
     @Override
     public List<String> findDistinctEntities() {
-        return em.createQuery("select distinct a.entity from AuditLog a order by a.entity", String.class)
+        return em.createQuery("select distinct a.entityType from AuditLog a where a.entityType is not null order by a.entityType", String.class)
                 .getResultList();
     }
 
     private void bind(TypedQuery<?> query, AuditLogCriteria criteria) {
         query.setParameter("actorId", criteria.getActorId());
         query.setParameter("action", criteria.getActionFilter().orElse(null));
-        query.setParameter("entity", criteria.getEntityFilter().orElse(null));
+        query.setParameter("entityType", criteria.getEntityFilter().orElse(null));
         query.setParameter("from", criteria.getFromFilter().orElse(null));
         query.setParameter("to", criteria.getToFilter().orElse(null));
         query.setParameter(

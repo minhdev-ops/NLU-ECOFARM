@@ -45,6 +45,7 @@ public class AuthTokenInterceptor implements ContainerRequestFilter {
             "/api/v1/auths/login",
             "/api/v1/auths/refresh-token",
             "/api/v1/auths/sign-up",
+            "/api/v1/auths/resend-activation",
             "/api/v1/auths/activation",
             "/api/v1/block-chain/public/",
             "/api/v1/openapi",

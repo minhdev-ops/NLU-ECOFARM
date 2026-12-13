@@ -6,8 +6,6 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-import java.time.LocalDateTime;
-
 @Builder
 @Getter
 @NoArgsConstructor
@@ -21,11 +19,12 @@ public class BatchTaskResponse {
     private Long workerId;
     private String workerName;
     private String taskType;
-    private String note;
+    private String description;
     @Positive
     private Long assignedById;
-    private LocalDateTime assignedAt;
-    private LocalDateTime completedAt;
+    private Long assignedAt;
+    private Long dueDate;
+    private Long completedAt;
     private String status;
     @Positive
     private Long eventId;

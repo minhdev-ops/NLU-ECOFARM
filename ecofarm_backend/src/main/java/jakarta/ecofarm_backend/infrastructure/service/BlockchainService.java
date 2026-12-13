@@ -31,11 +31,15 @@ public interface BlockchainService {
 
     PolygonStatusView getPolygonStatus() throws Exception;
 
+    PolygonStatusView getBesuStatus() throws Exception;
+
     PolygonConfirmationsView getPolygonConfirmations(String txHash) throws Exception;
 
     TransactionDetailView getTransactionDetail(String txHash) throws Exception;
 
     OutboxProcessView triggerProcessOutbox();
+
+    DailyAnchorSummaryView triggerDailyAnchor();
 
     Anchor anchorToPolygon(@Positive Long batchId);
 }

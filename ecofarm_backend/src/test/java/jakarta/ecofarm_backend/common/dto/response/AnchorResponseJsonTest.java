@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.TreeSet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AnchorResponseJsonTest {
 
@@ -23,28 +24,35 @@ class AnchorResponseJsonTest {
                 .isActive(true)
                 .createdAt(1_000L)
                 .updatedAt(2_000L)
-                .chainId(1337)
-                .contractAddress("0xcontract")
-                .txHash("0xtx")
+                .chainName("BESU_PRIVATE")
+                .blockchainTxHash("0xtx")
                 .blockNumber(120L)
-                .confirmations(12)
                 .status(AnchorStatus.CONFIRMED)
+                .anchoredAt(3_000L)
+                .build();
+        AnchorResponse response = AnchorResponse.builder()
+                .id(1L)
+                .version(2L)
+                .active(true)
+                .createdAt(1_000L)
+                .updatedAt(2_000L)
+                .snapshotId(10L)
+                .chainName("BESU_PRIVATE")
+                .blockchainTxHash("0xtx")
+                .blockNumber(120L)
+                .status(AnchorStatus.CONFIRMED.name())
                 .anchoredAt(3_000L)
                 .explorerUrl("https://explorer.example/tx/0xtx")
                 .build();
-        AnchorResponse response = new AnchorResponse(
-                1L, 2L, true, 1_000L, 2_000L, 1337, "0xcontract", "0xtx", 120L, 12,
-                AnchorStatus.CONFIRMED.name(), 3_000L, "https://explorer.example/tx/0xtx");
 
         Set<String> entityProperties = propertyNames(mapper.valueToTree(anchor));
         Set<String> responseProperties = propertyNames(mapper.valueToTree(response));
-        System.out.println("Anchor JSON properties: " + entityProperties);
 
         assertEquals(Set.of(
-                "active", "anchoredAt", "blockNumber", "chainId", "confirmations", "contractAddress",
-                "createdAt", "explorerUrl", "id", "status", "txHash", "updatedAt", "version"),
+                "active", "anchoredAt", "blockNumber", "blockchainTxHash", "chainName",
+                "createdAt", "id", "status", "updatedAt", "version"),
                 entityProperties);
-        assertEquals(entityProperties, responseProperties);
+        assertTrue(responseProperties.containsAll(entityProperties));
     }
 
     private static Set<String> propertyNames(JsonNode json) {

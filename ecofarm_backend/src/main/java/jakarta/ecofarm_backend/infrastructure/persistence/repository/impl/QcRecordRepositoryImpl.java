@@ -38,7 +38,6 @@ public class QcRecordRepositoryImpl implements QcRecordRepository {
 
     @Override
     public QcRecord findLatestByBatchId(Long batchId) {
-
         List<QcRecord> list = em.createQuery(
                         "select distinct q from QcRecord q "
                                 + "left join fetch q.batch "
@@ -59,13 +58,5 @@ public class QcRecordRepositoryImpl implements QcRecordRepository {
                 .setParameter("batchId", batchId)
                 .getSingleResult();
         return count == null ? 0 : count.intValue();
-    }
-
-    @Override
-    public QcRecord findByClientEventId(String clientEventId) {
-        List<QcRecord> list = em.createQuery("select q from QcRecord q where q.clientEventId = :clientEventId", QcRecord.class)
-                .setParameter("clientEventId", clientEventId)
-                .getResultList();
-        return list.isEmpty() ? null : list.get(0);
     }
 }

@@ -1,6 +1,6 @@
 # EcoFarm Backend Conventions
 
-Reference sheet for the Jakarta EE 11 backend. Layer-first architecture with module-local DTOs. Keep it short; prefer existing patterns over new ones.
+Reference sheet for the Jakarta EE 10 backend. Layer-first architecture with module-local DTOs. Keep it short; prefer existing patterns over new ones.
 
 ## Stack
 
@@ -58,6 +58,18 @@ Resource → Facade → Service → Repository → JPA → PostgreSQL
 - **Service**: business logic; the transaction boundary.
 - **Repository**: persistence access only.
 
+## Composition Rules
+
+- **One service per repository**: each service wraps exactly one repository. Cross-entity operations go in facades.
+- **Services don't inject other services**: if ServiceA needs ServiceB, that logic belongs in a facade.
+- **Facades orchestrate**: coordinate multiple services, apply business rules spanning entities, map DTOs ↔ entities.
+- **Facades do DTO mapping**: entities never leave the service layer; facades convert to request/response DTOs.
+- **Resources are thin**: only HTTP concerns (routing, status codes, headers, `BaseResponse` wrapping). Delegate to facade immediately.
+- **Repositories are data-only**: no join fetch, no `@EntityGraph`, no DTO projection building. Return entities or primitives; let services/facades handle composition.
+- **Services are transaction boundaries**: mark mutating operations `@Transactional` (or `@DatabaseTransactional`).
+
+Facades enforce the single-responsibility principle: services own their entity, facades own the use case.
+
 ## Placement Rules
 
 | Concern | Location |
@@ -114,13 +126,13 @@ Generic `BaseResponse<T>` with two fields: `data` (payload) and `isSuccess` (Boo
 ## Imports
 
 - `jakarta.*` only. Never `javax.*`.
-- Jakarta EE 11 needs a Java 11+ runtime although the POM targets Java 8.
+- Jakarta EE 10 needs a Java 11+ runtime although the POM targets Java 8.
 
 ## Database Migrations
 
-- Changelogs in `src/main/resources/db/changelog`, change files in `src/main/resources/db/changes`.
-- Master file: `db.changelog-master.xml` (Liquibase).
-- Use ordered, descriptive filenames (`NNN-topic.sql`), one logical change per file.
+- Change files in `src/main/resources/db/changes/`.
+- Use ordered, descriptive filenames (`NNN-topic.sql`).
+- One logical change per file.
 - Never edit a changelog that has already been deployed. Add a new one.
 
 ## Tests

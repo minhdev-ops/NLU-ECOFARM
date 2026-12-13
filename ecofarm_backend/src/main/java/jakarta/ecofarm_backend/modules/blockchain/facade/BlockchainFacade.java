@@ -9,6 +9,7 @@ import jakarta.ecofarm_backend.infrastructure.persistence.entity.OutboxEvent;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Recall;
 import jakarta.ecofarm_backend.infrastructure.service.RecallCommand;
 import jakarta.ecofarm_backend.modules.blockchain.dto.AnchorStatusResponse;
+import jakarta.ecofarm_backend.modules.blockchain.dto.DailyAnchorRunResponse;
 import jakarta.ecofarm_backend.modules.blockchain.dto.OutboxProcessResponse;
 import jakarta.ecofarm_backend.modules.blockchain.dto.PolygonConfirmationsResponse;
 import jakarta.ecofarm_backend.modules.blockchain.dto.PolygonStatusResponse;
@@ -38,9 +39,15 @@ public interface BlockchainFacade {
 
     PolygonStatusResponse getPolygonStatus() throws Exception;
 
+    PolygonStatusResponse getBesuStatus() throws Exception;
+
     PolygonConfirmationsResponse getPolygonConfirmations(String txHash) throws Exception;
 
     TransactionDetailResponse getTransactionDetail(String txHash) throws Exception;
 
     OutboxProcessResponse triggerProcessOutbox();
+
+    DailyAnchorRunResponse triggerDailyAnchor();
+
+    Anchor anchorToPolygon(@Positive Long batchId);
 }

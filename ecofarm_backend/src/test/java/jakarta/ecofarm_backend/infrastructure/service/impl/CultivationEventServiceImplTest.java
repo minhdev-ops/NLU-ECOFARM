@@ -3,11 +3,11 @@ package jakarta.ecofarm_backend.infrastructure.service.impl;
 import jakarta.ecofarm_backend.common.enums.EventChainStatus;
 import jakarta.ecofarm_backend.common.enums.EventReviewStatus;
 import jakarta.ecofarm_backend.common.enums.EventType;
+import jakarta.ecofarm_backend.common.util.CanonicalJsonUtil;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Batch;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.CultivationEvent;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.User;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.CultivationEventRepository;
-import jakarta.ecofarm_backend.common.util.CanonicalJsonUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -25,44 +25,44 @@ class CultivationEventServiceImplTest {
     private CultivationEventServiceImpl service;
     private Batch batch;
     private User user;
-    private AtomicInteger findTopCallCount;
+    private AtomicInteger saveCallCount;
 
     @BeforeEach
     void setUp() {
         service = new CultivationEventServiceImpl();
-        findTopCallCount = new AtomicInteger(0);
+        saveCallCount = new AtomicInteger(0);
 
         user = User.builder().id(1L).build();
         batch = Batch.builder().id(10L).build();
 
         CultivationEventRepository repository = proxy(CultivationEventRepository.class, (p, m, args) -> switch (m.getName()) {
-            case "findTopByBatchIdOrderBySeqDesc" -> {
-                findTopCallCount.incrementAndGet();
-                yield Optional.empty();
+            case "findTopByBatchIdOrderBySeqDesc" -> Optional.empty();
+            case "save" -> {
+                saveCallCount.incrementAndGet();
+                yield args[0];
             }
-            case "save" -> args[0];
             default -> null;
         });
         inject(service, "cultivationEventRepository", repository);
     }
 
     @Test
-    void save_setsPrevHashToGenesisForFirstEvent() {
-        CultivationEvent event = newEvent(1, "0xaaa");
+    void saveSetsPrevHashToGenesisForFirstEvent() {
+        CultivationEvent event = newEvent(1, "{\"seq\":1}");
 
         CultivationEvent saved = service.save(event);
 
+        assertSame(event, saved);
+        assertEquals("{\"seq\":1}", saved.getEventData());
         assertEquals("0x" + "0".repeat(64), saved.getPrevHash());
-        assertEquals(1, findTopCallCount.get());
+        assertEquals(1, saveCallCount.get());
     }
 
     @Test
-    void save_setsPrevHashToLastEventHash() {
-        CultivationEvent first = newEvent(1, "0xaaa");
-        CultivationEvent second = newEvent(2, "0xbbb");
-        second.setPrevHash("0xmanual"); // should be overwritten
+    void saveSetsPrevHashToLastEventDataHash() {
+        CultivationEvent first = newEvent(1, "{\"seq\":1}");
+        CultivationEvent second = newEvent(2, "{\"seq\":2}");
 
-        // Return first event as the last event for batch
         inject(service, "cultivationEventRepository", proxy(CultivationEventRepository.class, (p, m, args) -> switch (m.getName()) {
             case "findTopByBatchIdOrderBySeqDesc" -> Optional.of(first);
             case "save" -> args[0];
@@ -71,7 +71,27 @@ class CultivationEventServiceImplTest {
 
         CultivationEvent saved = service.save(second);
 
-        assertEquals("0xaaa", saved.getPrevHash());
+        assertEquals(CanonicalJsonUtil.hashJson(first.getEventData()), saved.getPrevHash());
+    }
+
+    @Test
+    void savePreservesExplicitPrevHash() {
+        CultivationEvent event = newEvent(2, "{\"seq\":2}");
+        event.setPrevHash("0xexplicit");
+
+        CultivationEvent saved = service.save(event);
+
+        assertEquals("0xexplicit", saved.getPrevHash());
+    }
+
+    @Test
+    void hashJsonMatchesCanonicalHash() {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("z", 1);
+        payload.put("a", "x");
+
+        String json = CanonicalJsonUtil.toCanonicalJson(payload);
+        assertEquals(CanonicalJsonUtil.hash(payload), CanonicalJsonUtil.hashJson(json));
     }
 
     @Test
@@ -106,19 +126,16 @@ class CultivationEventServiceImplTest {
         assertEquals(66, first.length());
     }
 
-    private CultivationEvent newEvent(int seq, String eventHash) {
+    private CultivationEvent newEvent(int seq, String eventData) {
         return CultivationEvent.builder()
                 .batch(batch)
                 .seq(seq)
                 .eventType(EventType.SOWING)
-                .payload("{}")
-                .eventHash(eventHash)
                 .status(EventChainStatus.PENDING)
-                .occurredAt(System.currentTimeMillis())
                 .reviewStatus(EventReviewStatus.UNREVIEWED)
                 .recordedBy(user)
                 .recordedAt(System.currentTimeMillis())
-                .clientEventId("client-" + seq)
+                .eventData(eventData)
                 .build();
     }
 }

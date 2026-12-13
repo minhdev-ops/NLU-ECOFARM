@@ -15,6 +15,10 @@ public class RecallResponse {
     private Boolean active;
     private Long createdAt;
     private Long updatedAt;
-    private String reason;
-    private String revokeTxHash;
+    private Long batchId;
+    private String recallReason;
+    private Long initiatedAt;
+    private Long completedAt;
+    private Integer affectedQuantity;
+    private String notes;
 }

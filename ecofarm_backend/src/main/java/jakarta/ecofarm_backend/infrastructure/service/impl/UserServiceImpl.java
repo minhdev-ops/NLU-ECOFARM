@@ -43,8 +43,8 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    public List<User> findActiveWorkerPage(Long lastIndex, int limit) {
-        return this.userRepository.findActiveWorkerPage(lastIndex, limit);
+    public List<User> findActiveWorkerPage(String role, Long lastIndex, int limit) {
+        return this.userRepository.findActiveWorkerPage(role, lastIndex, limit);
     }
 
     @Override
