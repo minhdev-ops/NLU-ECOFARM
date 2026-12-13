@@ -16,7 +16,7 @@ const emit = defineEmits<{
   (e: 'confirm', payload: { unitCount: number; publishPublic: boolean }): void
 }>()
 
-const unitCount = ref(props.defaultUnitCount || 2850)
+const unitCount = ref(props.defaultUnitCount || 1)
 const publishPublic = ref(false)
 
 const onConfirm = () => {
@@ -54,15 +54,15 @@ const onConfirm = () => {
           <span class="ef-mono">{{ batchCode }}</span>
         </div>
         <div class="ef-kv">
-          <span>Mã QR truy xuất</span>
-          <span>Dùng chung cho cả lô dưa {{ batchCode }}</span>
+          <span>Tem QR phát hành</span>
+          <span>Duy nhất 1 tem QR cho toàn bộ lô {{ batchCode }}</span>
         </div>
         <div class="ef-kv">
           <span>Người thực hiện</span>
           <span>{{ signerName || 'Đang xác thực phiên' }}</span>
         </div>
         <div class="ef-kv">
-          <label for="unitCountInput" class="mb-0">Quy mô xuất kho lô dưa</label>
+          <label for="unitCountInput" class="mb-0">Số lượng quả trong lô (tham khảo)</label>
           <input
             id="unitCountInput"
             v-model.number="unitCount"

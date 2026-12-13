@@ -307,4 +307,57 @@ class BlockchainAnchoringServiceImplTest {
         assertEquals(AnchorStatus.FAILED, polyAnchor.getStatus());
         assertEquals(BatchStatus.ACTIVE, batch.getStatus());
     }
+
+    @Test
+    void markBatchActiveAlsoRecoversAnchorFailedBatch() {
+        MerkleSnapshot snapshot = MerkleSnapshot.builder().id(31L).build();
+        Anchor anchor = new Anchor();
+        anchor.setSnapshot(snapshot);
+
+        Batch failedBatch = Batch.builder().id(11L).status(BatchStatus.ANCHOR_FAILED).build();
+        inject(service, "batchRepository", proxy(BatchRepository.class, (p, m, a) ->
+                "findBySnapshotId".equals(m.getName()) ? failedBatch : null));
+
+        invokePrivate(service, "markBatchActive", anchor);
+        assertEquals(BatchStatus.ACTIVE, failedBatch.getStatus());
+    }
+
+    @Test
+    void checkConfirmationsUpdatesBlockNumberFromMinedReceipt() {
+        BlockchainConfig cfg = new BlockchainConfig();
+        cfg.setPrivateRequiredConfirmations(1);
+
+        MerkleSnapshot snap = MerkleSnapshot.builder().id(6L).build();
+        Anchor besuAnchor = Anchor.builder().id(3L).snapshot(snap)
+                .chainName(BlockchainChainUtil.PRIVATE_CHAIN).blockchainTxHash("0xBESU")
+                .status(AnchorStatus.SUBMITTED).blockNumber(0L).build();
+
+        Batch batch = Batch.builder().id(12L).status(BatchStatus.ANCHORING).build();
+        inject(service, "config", cfg);
+        inject(service, "besuClient", new BesuClient() {
+            @Override
+            public int getConfirmations(String txHash) {
+                return 2;
+            }
+
+            @Override
+            public Long getMinedBlockNumber(String txHash) {
+                return 42L;
+            }
+        });
+        inject(service, "anchorService", proxy(AnchorService.class, (p, m, a) -> switch (m.getName()) {
+            case "findByStatus" -> List.of(besuAnchor);
+            case "merge" -> a[0];
+            default -> null;
+        }));
+        inject(service, "batchRepository", proxy(BatchRepository.class, (p, m, a) ->
+                "findBySnapshotId".equals(m.getName()) ? batch : null));
+        inject(service, "auditLogService", proxy(AuditLogService.class, (p, m, a) -> null));
+
+        service.checkConfirmations();
+
+        assertEquals(42L, besuAnchor.getBlockNumber());
+        assertEquals(AnchorStatus.CONFIRMED, besuAnchor.getStatus());
+        assertEquals(BatchStatus.ACTIVE, batch.getStatus());
+    }
 }

@@ -263,6 +263,10 @@ public class BlockchainServiceImpl implements BlockchainService {
         anchor.applyStatus(anchor.fire(AnchorEvent.RETRY));
         anchor.setAnchoredAt(null);
         anchorService.persist(anchor);
+        if (batch.getStatus() == BatchStatus.ANCHOR_FAILED && batchService != null) {
+            batch.applyStatus(BatchStatus.ANCHORING);
+            batchService.save(batch);
+        }
 
         String batchKey = batch.getBatchCode() != null ? batch.getBatchCode() : String.valueOf(batch.getId());
         String batchIdHash = Hash.sha3String(batchKey);
@@ -462,9 +466,13 @@ public class BlockchainServiceImpl implements BlockchainService {
     @Override
     public OutboxProcessView triggerProcessOutbox() {
         long before = System.currentTimeMillis();
+        int requeued = outboxEventService != null ? outboxEventService.requeueFailed() : 0;
         anchoringService.processOutbox();
         long elapsed = System.currentTimeMillis() - before;
-        return new OutboxProcessView(true, elapsed, "processOutbox() executed manually");
+        String msg = requeued > 0
+                ? "Đã đưa " + requeued + " bản ghi lỗi vào hàng đợi và xử lý Outbox"
+                : "processOutbox() executed manually";
+        return new OutboxProcessView(true, elapsed, msg);
     }
 
     @Override

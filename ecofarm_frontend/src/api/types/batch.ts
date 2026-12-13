@@ -233,6 +233,12 @@ export interface GreenhouseInfo {
 }
 
 export interface CertificateInfo {
+  certificateType?: string | null
+  issuer?: string | null
+  issueDate?: number | null
+  expiryDate?: number | null
+  certificateUrl?: string | null
+  /** Legacy aliases kept optional */
   certType?: string
   certNo?: string
   validFrom?: string
@@ -240,10 +246,16 @@ export interface CertificateInfo {
 }
 
 export interface QcMetricInfo {
+  status?: string | null
+  sampleSize?: number | null
+  passCount?: number | null
+  failCount?: number | null
+  testResults?: string | null
+  inspectedAt?: number | null
+  /** Legacy aliases kept optional */
   brix?: number
   avgWeightKg?: number
   passed?: boolean
-  inspectedAt?: number
 }
 
 export interface TimelineEvent {
@@ -252,7 +264,14 @@ export interface TimelineEvent {
   status?: string
   recordedAt?: number
   eventHash?: string
-  actorRef?: string
+  prevHash?: string | null
+  actorRef?: string | null
+  actorName?: string | null
+  notes?: string | null
+  eventData?: string | null
+  besuTxHash?: string | null
+  besuBlockNumber?: number | null
+  merkleProof?: string[] | null
 }
 
 export interface BlockchainStatus {
@@ -265,9 +284,52 @@ export interface BlockchainStatus {
   status?: string | null
   eventCount?: number | null
   blockNumber?: number | null
+  privateTxHash?: string | null
+  privateBlockNumber?: number | null
+  privateStatus?: string | null
+  publicTxHash?: string | null
+  publicBlockNumber?: number | null
+  publicStatus?: string | null
+  publicExplorerUrl?: string | null
   /** Legacy aliases kept optional */
   merkleRoot?: string | null
   txHash?: string | null
+}
+
+export interface OnChainLedgerData {
+  chain: string
+  chainDisplayName: string
+  txHash: string | null
+  status: string
+  blockNumber: number | null
+  confirmations: number | null
+  gasUsed: number | null
+  from: string | null
+  to: string | null
+  explorerUrl: string | null
+  rawInputHex: string | null
+  decodedPayload: string | null
+  extractedRoot: string | null
+  error: string | null
+}
+
+export interface EventLedgerEntry {
+  seq: number | null
+  eventType: string | null
+  eventHash: string | null
+  prevHash: string | null
+  txHash: string | null
+  onChain: OnChainLedgerData | null
+}
+
+export interface TraceLedgerResponse {
+  code: string
+  batchCode: string | null
+  rootHash: string | null
+  publicLedger: OnChainLedgerData | null
+  privateLedger: OnChainLedgerData | null
+  eventLedgers: EventLedgerEntry[]
+  fetchedAt: number
 }
 
 export interface ScanInfo {

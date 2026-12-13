@@ -83,7 +83,7 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
             List<OutboxEvent> pending = outboxEventService.findPending();
             int processed = 0;
             for (OutboxEvent event : pending) {
-                if (processed >= 2) break;
+                if (processed >= 10) break;
                 try {
                     rateLimiter.acquire();
                     try {
@@ -191,6 +191,12 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
             cultivationEventService.save(cultivationEvent);
         }
         if (ledgerRecordService != null) {
+            if (txHash != null && !txHash.isBlank()) {
+                var existingLedger = ledgerRecordService.findByTransactionId(txHash);
+                if (existingLedger != null && existingLedger.isPresent()) {
+                    return;
+                }
+            }
             JsonNode besuNode = parsePayload(besuData);
             String eventHash = (besuNode != null && besuNode.hasNonNull("eventHash"))
                     ? besuNode.get("eventHash").asText()
@@ -483,6 +489,7 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
                             ));
                         }
                     } else if (confirmations >= required) {
+                        resolveConfirmedBlockNumber(client, anchor);
                         markBatchActive(anchor);
                         anchor.applyStatus(AnchorStatus.CONFIRMED);
                         anchor.setAnchoredAt(System.currentTimeMillis());
@@ -502,12 +509,32 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
         }
     }
 
+    private void resolveConfirmedBlockNumber(BlockchainClient client, Anchor anchor) {
+        try {
+            Long minedBlock = client.getMinedBlockNumber(anchor.getBlockchainTxHash());
+            if (minedBlock != null && minedBlock > 0) {
+                anchor.setBlockNumber(minedBlock);
+                return;
+            }
+        } catch (Exception ignored) {
+        }
+        if (anchor.getBlockNumber() == null || anchor.getBlockNumber() <= 0) {
+            try {
+                long latest = client.getCurrentBlockNumber();
+                if (latest > 0) {
+                    anchor.setBlockNumber(latest);
+                }
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
     private void markBatchActive(Anchor anchor) {
         if (anchor.getSnapshot() == null || anchor.getSnapshot().getId() == null) {
             return;
         }
         Batch batch = batchRepository.findBySnapshotId(anchor.getSnapshot().getId());
-        if (batch == null || batch.getStatus() != BatchStatus.ANCHORING) {
+        if (batch == null || (batch.getStatus() != BatchStatus.ANCHORING && batch.getStatus() != BatchStatus.ANCHOR_FAILED)) {
             return;
         }
         batch.applyStatus(BatchStatus.ACTIVE);

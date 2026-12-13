@@ -86,6 +86,15 @@ public class OutboxEventRepositoryImpl implements OutboxEventRepository {
     }
 
     @Override
+    public int requeueFailed() {
+        return em.createQuery(
+                        "update OutboxEvent e set e.status = :pending, e.retryCount = 0, e.processedAt = null where e.status = :failed")
+                .setParameter("pending", OutboxEvent.OutboxStatus.PENDING)
+                .setParameter("failed", OutboxEvent.OutboxStatus.FAILED)
+                .executeUpdate();
+    }
+
+    @Override
     public boolean existsPendingByBatchIdHashAndRange(String batchIdHash, int fromSeq, int toSeq, OutboxTarget targetChain) {
         TypedQuery<Long> q = em.createQuery(
                 "select count(e) from OutboxEvent e where e.batchIdHash = :bid and e.targetChain = :targetChain and e.status in (:statuses)",

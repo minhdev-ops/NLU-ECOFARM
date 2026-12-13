@@ -85,7 +85,7 @@ public class PolygonClient implements BlockchainClient {
         }
         long nonce = nonceResp.getTransactionCount().longValueExact();
         BigInteger gasPrice = fetchGasPrice();
-        BigInteger gasLimit = BigInteger.valueOf(100_000L);
+        BigInteger gasLimit = calculateRawGasLimit(payload);
         RawTransaction raw = RawTransaction.createTransaction(BigInteger.valueOf(nonce), gasPrice, gasLimit, credentials.getAddress(), BigInteger.ZERO, Numeric.toHexString(payload));
 
         long chainId = config.getPublicChainId().longValue();
@@ -255,6 +255,23 @@ public class PolygonClient implements BlockchainClient {
         long minedAt = receipt.getBlockNumber().longValueExact();
         long latest = web3j.ethBlockNumber().send().getBlockNumber().longValueExact();
         return (int) Math.max(1L, latest - minedAt + 1L);
+    }
+
+    @Override
+    public Long getMinedBlockNumber(String txHash) throws Exception {
+        ensureConnected();
+        EthGetTransactionReceipt receiptResp = web3j.ethGetTransactionReceipt(txHash).send();
+        if (receiptResp.hasError() || receiptResp.getTransactionReceipt().isEmpty()) {
+            return null;
+        }
+        BigInteger bn = receiptResp.getTransactionReceipt().get().getBlockNumber();
+        return bn != null ? bn.longValueExact() : null;
+    }
+
+    private static BigInteger calculateRawGasLimit(byte[] payload) {
+        long len = payload != null ? payload.length : 0L;
+        long estimated = 21_000L + len * 16L + 50_000L;
+        return BigInteger.valueOf(Math.min(10_000_000L, Math.max(100_000L, estimated)));
     }
 
     @Override

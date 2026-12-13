@@ -47,4 +47,15 @@ class BlockchainClientEncodingTest {
         assertTrue(described.contains("\"function\":\"updateRoot\""));
         assertTrue(described.contains("\"count\":8"));
     }
+
+    @Test
+    void besuCalculateRawGasLimitScalesForLargePayloads() {
+        assertEquals(java.math.BigInteger.valueOf(100_000L),
+                BesuClient.calculateRawGasLimit(new byte[100]));
+
+        byte[] largePayload = new byte[6_000];
+        java.math.BigInteger gasLimit = BesuClient.calculateRawGasLimit(largePayload);
+        assertTrue(gasLimit.longValue() > 100_000L);
+        assertEquals(java.math.BigInteger.valueOf(167_000L), gasLimit);
+    }
 }

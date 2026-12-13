@@ -164,4 +164,45 @@ class BlockchainServiceImplTest {
         anchor = null;
         assertThrows(EntityNotFoundException.class, () -> service.retryAnchor(4L));
     }
+
+    @Test
+    void retryAnchorMovesAnchorFailedBatchBackToAnchoring() {
+        anchor.applyStatus(AnchorStatus.FAILED);
+        Batch failedBatch = Batch.builder().id(1L).batchCode("DL-1").status(BatchStatus.ANCHOR_FAILED).build();
+        snapshot.setBatch(failedBatch);
+        java.util.concurrent.atomic.AtomicReference<Batch> savedBatch = new java.util.concurrent.atomic.AtomicReference<>();
+        inject(service, "batchService", proxy(BatchService.class, (p, m, a) -> switch (m.getName()) {
+            case "findById" -> failedBatch;
+            case "save" -> { savedBatch.set((Batch) a[0]); yield a[0]; }
+            default -> null;
+        }));
+
+        Anchor result = service.retryAnchor(4L);
+        assertEquals(AnchorStatus.PENDING, result.getStatus());
+        assertEquals(BatchStatus.ANCHORING, failedBatch.getStatus());
+        assertSame(failedBatch, savedBatch.get());
+    }
+
+    @Test
+    void triggerProcessOutboxRequeuesFailedBeforeProcessing() {
+        java.util.List<String> order = new java.util.ArrayList<>();
+        inject(service, "outboxEventService", proxy(OutboxEventService.class, (p, m, a) -> {
+            if ("requeueFailed".equals(m.getName())) {
+                order.add("requeueFailed");
+                return 3;
+            }
+            return null;
+        }));
+        inject(service, "anchoringService", proxy(jakarta.ecofarm_backend.infrastructure.service.BlockchainAnchoringService.class, (p, m, a) -> {
+            if ("processOutbox".equals(m.getName())) {
+                order.add("processOutbox");
+            }
+            return null;
+        }));
+
+        jakarta.ecofarm_backend.infrastructure.service.OutboxProcessView view = service.triggerProcessOutbox();
+        assertEquals(java.util.List.of("requeueFailed", "processOutbox"), order);
+        assertTrue(view.triggered());
+        assertTrue(view.message().contains("3"));
+    }
 }

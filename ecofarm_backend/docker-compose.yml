@@ -37,6 +37,8 @@ services:
     command: >
       --genesis-file=/opt/besu/genesis.json
       --data-path=/opt/besu/data
+      --p2p-host=172.28.0.11
+      --min-gas-price=0
       --rpc-http-enabled
       --rpc-http-host=0.0.0.0
       --rpc-http-port=8545
@@ -63,7 +65,9 @@ services:
     command: >
       --genesis-file=/opt/besu/genesis.json
       --data-path=/opt/besu/data
-      --bootnodes=${BESU_BOOTNODE}
+      --p2p-host=172.28.0.12
+      --min-gas-price=0
+      --bootnodes=${BESU_BOOTNODE:-enode://13172dd1066b41a447c93444543b31368155bb29c0c526afa3ac11943e8cb8863b49296a7f060dc5c4811da02320827ad898d482db64cafaaec7353fe91820aa@172.28.0.11:30303}
       --rpc-http-enabled
       --rpc-http-host=0.0.0.0
       --rpc-http-port=8545
@@ -90,7 +94,9 @@ services:
     command: >
       --genesis-file=/opt/besu/genesis.json
       --data-path=/opt/besu/data
-      --bootnodes=${BESU_BOOTNODE}
+      --p2p-host=172.28.0.13
+      --min-gas-price=0
+      --bootnodes=${BESU_BOOTNODE:-enode://13172dd1066b41a447c93444543b31368155bb29c0c526afa3ac11943e8cb8863b49296a7f060dc5c4811da02320827ad898d482db64cafaaec7353fe91820aa@172.28.0.11:30303}
       --rpc-http-enabled
       --rpc-http-host=0.0.0.0
       --rpc-http-port=8545
@@ -117,7 +123,9 @@ services:
     command: >
       --genesis-file=/opt/besu/genesis.json
       --data-path=/opt/besu/data
-      --bootnodes=${BESU_BOOTNODE}
+      --p2p-host=172.28.0.14
+      --min-gas-price=0
+      --bootnodes=${BESU_BOOTNODE:-enode://13172dd1066b41a447c93444543b31368155bb29c0c526afa3ac11943e8cb8863b49296a7f060dc5c4811da02320827ad898d482db64cafaaec7353fe91820aa@172.28.0.11:30303}
       --rpc-http-enabled
       --rpc-http-host=0.0.0.0
       --rpc-http-port=8545

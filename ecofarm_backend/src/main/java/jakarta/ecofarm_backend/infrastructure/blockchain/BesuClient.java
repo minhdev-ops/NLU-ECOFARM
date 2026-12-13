@@ -37,6 +37,7 @@ public class BesuClient implements BlockchainClient {
 
     private volatile Web3j web3j;
     private volatile Credentials credentials;
+    private final Object txSendLock = new Object();
 
     public BesuClient() {
     }
@@ -79,23 +80,35 @@ public class BesuClient implements BlockchainClient {
             return sendContractTransaction(contractAddr, encoded);
         }
         byte[] payload = hexOrUtf8(data);
-        EthGetTransactionCount nonceResp = web3j.ethGetTransactionCount(credentials.getAddress(), DefaultBlockParameterName.PENDING).send();
-        long nonce = nonceResp.getTransactionCount().longValueExact();
-        BigInteger gasPrice = BigInteger.valueOf(config.getPrivateGasPrice());
-        BigInteger gasLimit = BigInteger.valueOf(100_000L);
-        RawTransaction raw = RawTransaction.createTransaction(BigInteger.valueOf(nonce), gasPrice, gasLimit, credentials.getAddress(), BigInteger.ZERO, Numeric.toHexString(payload));
+        String txHash;
+        synchronized (txSendLock) {
+            EthGetTransactionCount nonceResp = web3j.ethGetTransactionCount(credentials.getAddress(), DefaultBlockParameterName.PENDING).send();
+            if (nonceResp.hasError()) {
+                throw new RuntimeException("Besu eth_getTransactionCount error: " + nonceResp.getError().getMessage());
+            }
+            long nonce = nonceResp.getTransactionCount().longValueExact();
+            BigInteger gasPrice = BigInteger.valueOf(config.getPrivateGasPrice());
+            BigInteger gasLimit = calculateRawGasLimit(payload);
+            RawTransaction raw = RawTransaction.createTransaction(BigInteger.valueOf(nonce), gasPrice, gasLimit, credentials.getAddress(), BigInteger.ZERO, Numeric.toHexString(payload));
 
-        long chainId = Long.parseLong(config.getPrivateNetworkId());
-        byte[] signed = TransactionEncoder.signMessage(raw, chainId, credentials);
-        EthSendTransaction resp = web3j.ethSendRawTransaction(Numeric.toHexString(signed)).send();
-        if (resp.hasError()) {
-            throw new RuntimeException("eth_sendRawTransaction error: " + resp.getError().getMessage());
+            long chainId = Long.parseLong(config.getPrivateNetworkId());
+            byte[] signed = TransactionEncoder.signMessage(raw, chainId, credentials);
+            EthSendTransaction resp = web3j.ethSendRawTransaction(Numeric.toHexString(signed)).send();
+            if (resp.hasError()) {
+                throw new RuntimeException("eth_sendRawTransaction error: " + resp.getError().getMessage());
+            }
+            txHash = resp.getTransactionHash();
         }
-        String txHash = resp.getTransactionHash();
         if (txHash == null || txHash.isEmpty()) {
             throw new RuntimeException("eth_sendRawTransaction returned no hash");
         }
         return txHash;
+    }
+
+    static BigInteger calculateRawGasLimit(byte[] payload) {
+        long len = payload != null ? payload.length : 0L;
+        long estimated = 21_000L + len * 16L + 50_000L;
+        return BigInteger.valueOf(Math.min(10_000_000L, Math.max(100_000L, estimated)));
     }
 
     private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
@@ -150,18 +163,24 @@ public class BesuClient implements BlockchainClient {
     }
 
     private String sendContractTransaction(String contractAddress, String encodedData) throws Exception {
-        EthGetTransactionCount nonceResp = web3j.ethGetTransactionCount(credentials.getAddress(), DefaultBlockParameterName.PENDING).send();
-        long nonce = nonceResp.getTransactionCount().longValueExact();
-        BigInteger gasPrice = BigInteger.valueOf(config.getPrivateGasPrice());
-        RawTransaction raw = RawTransaction.createTransaction(BigInteger.valueOf(nonce), gasPrice, BigInteger.valueOf(200_000L), contractAddress, BigInteger.ZERO, encodedData);
+        String txHash;
+        synchronized (txSendLock) {
+            EthGetTransactionCount nonceResp = web3j.ethGetTransactionCount(credentials.getAddress(), DefaultBlockParameterName.PENDING).send();
+            if (nonceResp.hasError()) {
+                throw new RuntimeException("Besu eth_getTransactionCount error: " + nonceResp.getError().getMessage());
+            }
+            long nonce = nonceResp.getTransactionCount().longValueExact();
+            BigInteger gasPrice = BigInteger.valueOf(config.getPrivateGasPrice());
+            RawTransaction raw = RawTransaction.createTransaction(BigInteger.valueOf(nonce), gasPrice, BigInteger.valueOf(200_000L), contractAddress, BigInteger.ZERO, encodedData);
 
-        long chainId = Long.parseLong(config.getPrivateNetworkId());
-        byte[] signed = TransactionEncoder.signMessage(raw, chainId, credentials);
-        EthSendTransaction resp = web3j.ethSendRawTransaction(Numeric.toHexString(signed)).send();
-        if (resp.hasError()) {
-            throw new RuntimeException("appendHash eth_sendRawTransaction error: " + resp.getError().getMessage());
+            long chainId = Long.parseLong(config.getPrivateNetworkId());
+            byte[] signed = TransactionEncoder.signMessage(raw, chainId, credentials);
+            EthSendTransaction resp = web3j.ethSendRawTransaction(Numeric.toHexString(signed)).send();
+            if (resp.hasError()) {
+                throw new RuntimeException("appendHash eth_sendRawTransaction error: " + resp.getError().getMessage());
+            }
+            txHash = resp.getTransactionHash();
         }
-        String txHash = resp.getTransactionHash();
         if (txHash == null || txHash.isEmpty()) {
             throw new RuntimeException("appendHash eth_sendRawTransaction returned no hash");
         }
@@ -199,6 +218,17 @@ public class BesuClient implements BlockchainClient {
         long minedAt = receipt.getBlockNumber().longValueExact();
         long latest = web3j.ethBlockNumber().send().getBlockNumber().longValueExact();
         return (int) Math.max(1L, latest - minedAt + 1L);
+    }
+
+    @Override
+    public Long getMinedBlockNumber(String txHash) throws Exception {
+        ensureConnected();
+        EthGetTransactionReceipt receiptResp = web3j.ethGetTransactionReceipt(txHash).send();
+        if (receiptResp.hasError() || receiptResp.getTransactionReceipt().isEmpty()) {
+            return null;
+        }
+        BigInteger bn = receiptResp.getTransactionReceipt().get().getBlockNumber();
+        return bn != null ? bn.longValueExact() : null;
     }
 
     public String getBatchChainRoot(String batchIdHash) throws Exception {

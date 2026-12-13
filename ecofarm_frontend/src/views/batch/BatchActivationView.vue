@@ -326,7 +326,9 @@ const polygonBlock = computed(() => {
  * ACTIVE trên Besu (private) vẫn trả 404. Trước đây trang kích hoạt bắn 4 request
  * 404 mỗi lần mở vì gọi trước khi biết điều này.
  */
-const hasPublicTrace = computed(() => Boolean(polygonTxHash.value))
+const hasPublicTrace = computed(() =>
+  Boolean(polygonTxHash.value || anchorStatusData.value?.privateChain?.txHash || isAlreadyAnchored.value),
+)
 
 const {
   data: verifyData,
@@ -619,7 +621,7 @@ const printSingleSticker = () => {
   }, 200)
 }
 
-// In toàn bộ tem QR của lô: backend sinh đủ 1 tem/trái và trả file PDF nhiều tem.
+// In duy nhất 1 tem QR cho lô dưa đã neo: backend sinh/giữ đúng 1 tem và xuất PDF.
 const handlePrintAllQr = () => {
   exportQr(
     {
@@ -632,7 +634,7 @@ const handlePrintAllQr = () => {
     {
       onSuccess: (blob) => {
         printBlobPdf(blob)
-        successToast.value = `Đã tạo ${unitCount.value} tem QR (1 tem/trái) và mở hộp thoại in.`
+        successToast.value = `Đã tạo 1 tem QR duy nhất cho lô ${batchCode.value} và mở hộp thoại in.`
         setTimeout(() => {
           successToast.value = ''
         }, 4000)
@@ -659,7 +661,7 @@ const handleExportZpl = () => {
     {
       onSuccess: (blob) => {
         downloadFile(blob, `batch-${batchCode.value}-qr.zpl`)
-        successToast.value = `Đã xuất ${unitCount.value} tem QR (1 tem/trái) cho máy in Zebra!`
+        successToast.value = `Đã xuất 1 tem QR lô ${batchCode.value} cho máy in Zebra!`
         setTimeout(() => {
           successToast.value = ''
         }, 3000)
@@ -962,8 +964,8 @@ const downloadFile = (blob: Blob, filename: string) => {
         <div>
           <h2 class="ef-panel__title">Bước 3 · In tem QR lô dưa</h2>
           <p class="ef-panel__sub">
-            {{ unitCountKnown ? `${unitCount} tem` : 'Chưa có số tem' }} cho lô
-            <strong>{{ batchCode }}</strong>, decal cuộn 50 × 30 mm.
+            Phát hành duy nhất <strong>1 tem QR</strong> cho lô
+            <strong>{{ batchCode }}</strong>, decal 50 × 30 mm.
           </p>
         </div>
         <SoftBadge variant="muted" label="FR-PCK-004" :dot="false" />
@@ -1007,7 +1009,7 @@ const downloadFile = (blob: Blob, filename: string) => {
               </div>
               <div class="ef-kv">
                 <span>Mã QR in tem</span>
-                <span class="fw-semibold">{{ unitCountKnown ? `${unitCount} tem (1 tem/trái)` : 'Chưa phát hành tem' }}</span>
+                <span class="fw-semibold">1 tem QR duy nhất cho cả lô neo</span>
               </div>
               <div class="ef-kv">
                 <span>Máy in kết nối</span>
@@ -1029,7 +1031,7 @@ const downloadFile = (blob: Blob, filename: string) => {
                 <BSpinner v-if="isExporting" small />
                 <template v-else>
                   <FontAwesomeIcon icon="print" aria-hidden="true" />
-                  {{ needsReprint ? 'In lại' : 'In' }} {{ unitCount }} tem QR (1 tem/trái)
+                  {{ needsReprint ? 'In lại tem QR lô dưa (1 tem PDF)' : 'In tem QR lô dưa (1 tem PDF)' }}
                 </template>
               </BButton>
 
@@ -1039,7 +1041,7 @@ const downloadFile = (blob: Blob, filename: string) => {
                 :disabled="!batchTraceUrl"
                 @click="printSingleSticker"
               >
-                In 1 tem QR lô dưa
+                In nhanh decal 50×30mm (1 tem)
               </BButton>
 
               <div class="d-flex justify-content-between align-items-center pt-1">

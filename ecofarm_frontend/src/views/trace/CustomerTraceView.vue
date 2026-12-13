@@ -2,7 +2,14 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { batchService } from '@/api/services/batch.service'
-import type { PublicTrace, VerifyResult, TimelineEvent } from '@/api/types/batch'
+import type {
+  EventLedgerEntry,
+  OnChainLedgerData,
+  PublicTrace,
+  TimelineEvent,
+  TraceLedgerResponse,
+  VerifyResult,
+} from '@/api/types/batch'
 import { STATUS_META } from '@/api/types/batch'
 
 const route = useRoute()
@@ -24,9 +31,57 @@ const batchStatusLabel = computed(() => {
   return (STATUS_META as Record<string, { label: string } | undefined>)[status]?.label ?? status
 })
 const verifyData = ref<VerifyResult | null>(null)
+const ledgerData = ref<TraceLedgerResponse | null>(null)
+const ledgerLoading = ref(false)
+const inspectedTx = ref<OnChainLedgerData | null>(null)
+const txLoading = ref(false)
+const showTxModal = ref(false)
+const showRawHex = ref(false)
 const isLoading = ref(false)
 const errorMessage = ref('')
 const showCertModal = ref(false)
+
+const fetchLedger = async (code: string) => {
+  ledgerLoading.value = true
+  try {
+    const res = await batchService.getTraceLedger(code)
+    ledgerData.value = res.data
+  } catch {
+    ledgerData.value = null
+  } finally {
+    ledgerLoading.value = false
+  }
+}
+
+const openTxInspector = async (txHash?: string | null, chain: 'besu' | 'polygon' = 'besu') => {
+  if (!txHash) return
+  showRawHex.value = false
+  showTxModal.value = true
+  txLoading.value = true
+  try {
+    const res = await batchService.getLedgerTransaction(txHash, chain)
+    inspectedTx.value = res.data
+  } catch {
+    inspectedTx.value = {
+      chain: chain === 'polygon' ? 'POLYGON_AMOY' : 'BESU_PRIVATE',
+      chainDisplayName: chain === 'polygon' ? 'Polygon Amoy' : 'Besu Private',
+      txHash,
+      status: 'UNAVAILABLE',
+      blockNumber: null,
+      confirmations: null,
+      gasUsed: null,
+      from: null,
+      to: null,
+      explorerUrl: null,
+      rawInputHex: null,
+      decodedPayload: null,
+      extractedRoot: null,
+      error: 'Không kết nối được nút sổ cái để đọc giao dịch.',
+    }
+  } finally {
+    txLoading.value = false
+  }
+}
 
 const fetchTrace = async (codeToFetch: string) => {
   const code = codeToFetch.trim()
@@ -34,18 +89,18 @@ const fetchTrace = async (codeToFetch: string) => {
 
   isLoading.value = true
   errorMessage.value = ''
+  ledgerData.value = null
 
   try {
     const res = await batchService.getPublicTrace(code)
     traceData.value = res.data
     currentCode.value = code
 
-    try {
-      const verifyRes = await batchService.verifyTrace(code)
-      verifyData.value = verifyRes.data
-    } catch {
-      verifyData.value = null
-    }
+    const [verifyRes] = await Promise.allSettled([
+      batchService.verifyTrace(code),
+      fetchLedger(code),
+    ])
+    verifyData.value = verifyRes.status === 'fulfilled' ? verifyRes.value.data : null
   } catch (err: any) {
     errorMessage.value =
       err?.response?.data?.detail ||
@@ -92,15 +147,25 @@ const formatDateTime = (val?: string | number | null) => {
   }
 }
 
-const formatCertYear = (val?: string) => {
+const formatCertYear = (val?: string | number | null) => {
   if (!val) return '—'
   try {
-    const d = new Date(val)
+    const d = typeof val === 'number' ? new Date(val) : new Date(val)
     return isNaN(d.getTime()) ? '—' : String(d.getFullYear())
   } catch {
     return '—'
   }
 }
+
+const parsedQcResults = computed<Record<string, unknown> | null>(() => {
+  const raw = traceData.value?.metrics?.testResults
+  if (!raw) return null
+  try {
+    return JSON.parse(raw) as Record<string, unknown>
+  } catch {
+    return null
+  }
+})
 
 const displayVarietyName = computed(() => {
   return traceData.value?.variety?.name || traceData.value?.batch?.varietyName || '—'
@@ -116,12 +181,14 @@ const displayBatchCode = computed(() => {
 })
 
 const displayBrix = computed(() => {
-  const b = traceData.value?.metrics?.brix
+  const parsed = parsedQcResults.value?.avgBrix
+  const b = typeof parsed === 'number' ? parsed : traceData.value?.metrics?.brix
   return b !== undefined && b !== null ? `${b}°` : '—'
 })
 
 const displayWeight = computed(() => {
-  const w = traceData.value?.metrics?.avgWeightKg
+  const parsed = parsedQcResults.value?.avgWeightKg
+  const w = typeof parsed === 'number' ? parsed : traceData.value?.metrics?.avgWeightKg
   return w !== undefined && w !== null ? `${w}` : '—'
 })
 
@@ -130,38 +197,98 @@ const displayLocation = computed(() => {
 })
 
 const displayCertNo = computed(() => {
-  return traceData.value?.certificates?.[0]?.certNo || '—'
+  const cert = traceData.value?.certificates?.[0]
+  return cert?.certNo || cert?.issuer || cert?.certificateType || '—'
 })
 
 const displayCertValidYear = computed(() => {
-  return formatCertYear(traceData.value?.certificates?.[0]?.validTo)
+  const cert = traceData.value?.certificates?.[0]
+  return formatCertYear(cert?.expiryDate ?? cert?.validTo)
 })
 
 const getStepTitle = (eventType?: string, seq?: number) => {
   const t = eventType?.toUpperCase() || ''
   if (t.includes('GIEO') || t.includes('SOW')) return `Bước ${seq || 1}: Xuống giống hạt & Ươm mầm`
-  if (t.includes('ISOLAT') || t.includes('CACH_LY')) return `Bước ${seq || 3}: Ngừng bón phân cách ly`
+  if (t.includes('ISOLAT') || t.includes('CACH_LY')) return `Bước ${seq || 3}: Ngừng bón phân cách ly (PHI)`
   if (t.includes('POLLINATION') || t.includes('POLLIN')) return `Bước ${seq || 2}: Thụ phấn & Tuyển trái`
-  if (t.includes('CHAM_SOC') || t.includes('CARE')) return `Bước ${seq || 3}: Chăm sóc dinh dưỡng chuẩn`
-  if (t.includes('KIEM_DINH') || t.includes('BRIX') || t.includes('QC')) return `Bước ${seq || 4}: Đo Brix & Kiểm định chất lượng`
+  if (t.includes('PRUNE')) return `Bước ${seq || 2}: Bấm ngọn & Tỉa chồi`
+  if (t.includes('IRRIGAT') && !t.includes('FERTIL')) return `Bước ${seq || 3}: Tưới nước nhỏ giọt`
+  if (t.includes('CHAM_SOC') || t.includes('FERTIL') || t.includes('CARE')) return `Bước ${seq || 3}: Bón phân & Chăm sóc dinh dưỡng`
+  if (t.includes('BRIX')) return `Bước ${seq || 4}: Đo độ ngọt Brix`
+  if (t.includes('KIEM_DINH') || t.includes('QC')) return `Bước ${seq || 4}: Kiểm định chất lượng QC`
   if (t.includes('HARVEST')) return `Bước ${seq || 5}: Thu hoạch quả`
-  if (t.includes('DONG_GOI') || t.includes('PACK')) return `Bước ${seq || 5}: Đóng gói & Dán tem QR`
+  if (t.includes('DONG_GOI') || t.includes('PACK')) return `Bước ${seq || 5}: Đóng gói & Kích hoạt tem`
+  if (t.includes('NOTE')) return `Bước ${seq || 1}: Ghi chú canh tác`
   return `Bước ${seq || 1}: ${eventType || 'Ghi nhận canh tác'}`
 }
 
+const formatEventSummary = (ev: TimelineEvent): string => {
+  const parts: string[] = []
+  if (ev.actorName) parts.push(`Thực hiện: ${ev.actorName}`)
+  if (ev.eventData) {
+    try {
+      const parsed = JSON.parse(ev.eventData) as { data?: Record<string, unknown> }
+      const d = parsed?.data
+      if (d && typeof d === 'object') {
+        const kv: string[] = []
+        for (const [k, v] of Object.entries(d)) {
+          if (v === null || v === undefined || v === '') continue
+          if (typeof v === 'object') continue
+          kv.push(`${k}: ${String(v)}`)
+          if (kv.length >= 4) break
+        }
+        if (kv.length) parts.push(kv.join(' · '))
+      }
+    } catch {
+      // bỏ qua JSON thô
+    }
+  }
+  if (ev.notes) parts.push(`Ghi chú: ${ev.notes}`)
+  return parts.join(' | ')
+}
+
+const eventLedgerBySeq = computed(() => {
+  const map = new Map<number, EventLedgerEntry>()
+  for (const item of ledgerData.value?.eventLedgers ?? []) {
+    if (item.seq != null) {
+      map.set(item.seq, item)
+    }
+  }
+  return map
+})
+
 const growthSteps = computed(() => {
-  const events = traceData.value?.timeline || []
+  const events = (traceData.value?.timeline || []).filter(
+    (ev) => ev.eventType !== 'EVENT_APPROVED' && ev.eventType !== 'EVENT_REJECTED',
+  )
   return events.map((ev: TimelineEvent, idx: number) => {
     const seq = ev.seq ?? idx + 1
     const type = ev.eventType || ''
+    const ledgerEntry = ev.seq != null ? eventLedgerBySeq.value.get(ev.seq) : undefined
     return {
       step: seq,
       title: getStepTitle(type, seq),
       date: formatDate(ev.recordedAt),
       status: ev.status ? `Trạng thái: ${ev.status}` : '',
+      summary: formatEventSummary(ev),
+      eventHash: ev.eventHash || null,
+      prevHash: ev.prevHash || null,
+      proofDepth: ev.merkleProof?.length ?? 0,
+      besuTxHash: ev.besuTxHash || ledgerEntry?.txHash || null,
+      besuBlockNumber: ev.besuBlockNumber || ledgerEntry?.onChain?.blockNumber || null,
+      onChainDecoded: ledgerEntry?.onChain?.decodedPayload || null,
     }
   })
 })
+
+const formatJsonPretty = (raw?: string | null) => {
+  if (!raw) return '—'
+  try {
+    return JSON.stringify(JSON.parse(raw), null, 2)
+  } catch {
+    return raw
+  }
+}
 
 const displayMerkleRoot = computed(() => {
   return (
@@ -422,7 +549,26 @@ watch(
                 </div>
                 <span class="step-date">{{ st.date }}</span>
               </div>
-              <p v-if="st.status" class="step-description">{{ st.status }}</p>
+              <p v-if="st.summary" class="step-description">{{ st.summary }}</p>
+              <p v-else-if="st.status" class="step-description">{{ st.status }}</p>
+              <div v-if="st.eventHash || st.besuTxHash" class="step-chain-meta">
+                <span v-if="st.eventHash" class="step-hash-chip" :title="st.eventHash">
+                  Hash: {{ st.eventHash.slice(0, 10) }}…{{ st.eventHash.slice(-6) }}
+                </span>
+                <span v-if="st.proofDepth > 0" class="step-proof-chip">
+                  Merkle Proof: {{ st.proofDepth }} nhánh
+                </span>
+                <button
+                  v-if="st.besuTxHash"
+                  type="button"
+                  class="step-ledger-btn"
+                  :title="st.besuTxHash"
+                  @click="openTxInspector(st.besuTxHash, 'besu')"
+                >
+                  Sổ cái Besu · {{ st.besuTxHash.slice(0, 8) }}…{{ st.besuTxHash.slice(-4) }}
+                  <span v-if="st.besuBlockNumber"> (#{{ st.besuBlockNumber }})</span>
+                </button>
+              </div>
             </div>
           </div>
           <div v-else class="empty-timeline-hint">
@@ -490,18 +636,82 @@ watch(
 
             <div class="bc-tx-row">
               <span class="meta-label-dim">TxHash:</span>
-              <a
-                v-if="displayExplorerUrl"
-                :href="displayExplorerUrl"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="tx-link-text"
-                :title="fullTxHash"
-              >
-                {{ displayTxHash }}
-                <span class="tx-open-hint">Xem trên Polygonscan ↗</span>
-              </a>
-              <span v-else class="tx-link-text text-muted" :title="fullTxHash">{{ displayTxHash }}</span>
+              <div class="d-flex align-items-center flex-wrap gap-2">
+                <a
+                  v-if="displayExplorerUrl"
+                  :href="displayExplorerUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="tx-link-text"
+                  :title="fullTxHash"
+                >
+                  {{ displayTxHash }}
+                  <span class="tx-open-hint">Xem trên Polygonscan ↗</span>
+                </a>
+                <span v-else class="tx-link-text text-muted" :title="fullTxHash">{{ displayTxHash }}</span>
+                <button
+                  v-if="fullTxHash !== '—'"
+                  type="button"
+                  class="step-ledger-btn"
+                  @click="openTxInspector(fullTxHash, traceData?.blockchain?.publicTxHash === fullTxHash ? 'polygon' : 'besu')"
+                >
+                  Đọc giao dịch từ sổ cái
+                </button>
+              </div>
+            </div>
+
+            <div v-if="traceData?.blockchain?.privateTxHash || traceData?.blockchain?.publicTxHash" class="ledger-dual-box">
+              <div class="ledger-dual-head">
+                <span>DỮ LIỆU ĐỌC TỪ SỔ CÁI THEO TXHASH</span>
+                <button
+                  type="button"
+                  class="step-ledger-btn"
+                  :disabled="ledgerLoading || !currentCode"
+                  @click="currentCode && fetchLedger(currentCode)"
+                >
+                  {{ ledgerLoading ? 'Đang đọc...' : 'Đọc lại từ sổ cái' }}
+                </button>
+              </div>
+
+              <div v-if="ledgerData?.publicLedger || traceData?.blockchain?.publicTxHash" class="ledger-card-mini">
+                <div class="ledger-card-mini__top">
+                  <strong>Polygon Public (MerkleAnchor)</strong>
+                  <span class="step-proof-chip">{{ ledgerData?.publicLedger?.status || traceData?.blockchain?.publicStatus || 'PENDING' }}</span>
+                </div>
+                <div class="ledger-card-mini__tx">
+                  Tx: {{ ledgerData?.publicLedger?.txHash || traceData?.blockchain?.publicTxHash }}
+                  <button
+                    v-if="traceData?.blockchain?.publicTxHash"
+                    type="button"
+                    class="step-ledger-btn ms-2"
+                    @click="openTxInspector(traceData?.blockchain?.publicTxHash, 'polygon')"
+                  >
+                    Chi tiết
+                  </button>
+                </div>
+                <pre v-if="ledgerData?.publicLedger?.decodedPayload" class="ledger-payload-pre">{{ formatJsonPretty(ledgerData.publicLedger.decodedPayload) }}</pre>
+                <p v-else-if="ledgerData?.publicLedger?.error" class="ledger-error-text">{{ ledgerData.publicLedger.error }}</p>
+              </div>
+
+              <div v-if="ledgerData?.privateLedger || traceData?.blockchain?.privateTxHash" class="ledger-card-mini">
+                <div class="ledger-card-mini__top">
+                  <strong>Besu Private (EventLogAnchor)</strong>
+                  <span class="step-proof-chip">{{ ledgerData?.privateLedger?.status || traceData?.blockchain?.privateStatus || 'PENDING' }}</span>
+                </div>
+                <div class="ledger-card-mini__tx">
+                  Tx: {{ ledgerData?.privateLedger?.txHash || traceData?.blockchain?.privateTxHash }}
+                  <button
+                    v-if="traceData?.blockchain?.privateTxHash"
+                    type="button"
+                    class="step-ledger-btn ms-2"
+                    @click="openTxInspector(traceData?.blockchain?.privateTxHash, 'besu')"
+                  >
+                    Chi tiết
+                  </button>
+                </div>
+                <pre v-if="ledgerData?.privateLedger?.decodedPayload" class="ledger-payload-pre">{{ formatJsonPretty(ledgerData.privateLedger.decodedPayload) }}</pre>
+                <p v-else-if="ledgerData?.privateLedger?.error" class="ledger-error-text">{{ ledgerData.privateLedger.error }}</p>
+              </div>
             </div>
           </div>
         </section>
@@ -545,6 +755,36 @@ watch(
             <p><strong>Loại chứng nhận:</strong> VietGAP Trồng trọt dưa lưới</p>
             <p><strong>Hiệu lực đến:</strong> Năm {{ displayCertValidYear }}</p>
             <p><strong>Đơn vị xác thực:</strong> NLU EcoFarm Smart Agriculture</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="showTxModal" class="modal-overlay" @click.self="showTxModal = false">
+      <div class="modal-card modal-card--wide">
+        <div class="modal-head">
+          <h3 class="modal-title">Dữ liệu đọc từ Sổ cái On-Chain</h3>
+          <button type="button" class="btn-close-modal" @click="showTxModal = false">✕</button>
+        </div>
+        <div class="modal-body">
+          <p v-if="txLoading" class="text-muted mb-0">Đang truy vấn trực tiếp node blockchain...</p>
+          <div v-else-if="inspectedTx" class="ledger-tx-detail">
+            <p><strong>Mạng:</strong> {{ inspectedTx.chainDisplayName }} ({{ inspectedTx.status }})</p>
+            <p><strong>TxHash:</strong> <span class="mono-wrap">{{ inspectedTx.txHash }}</span></p>
+            <p v-if="inspectedTx.blockNumber != null"><strong>Block:</strong> #{{ inspectedTx.blockNumber }} ({{ inspectedTx.confirmations ?? 0 }} xác nhận)</p>
+            <p v-if="inspectedTx.to"><strong>Smart Contract:</strong> <span class="mono-wrap">{{ inspectedTx.to }}</span></p>
+            <p v-if="inspectedTx.extractedRoot"><strong>Root / Hash:</strong> <span class="mono-wrap">{{ inspectedTx.extractedRoot }}</span></p>
+            <div v-if="inspectedTx.decodedPayload" class="mt-2">
+              <strong>Payload đã giải mã từ sổ cái:</strong>
+              <pre class="ledger-payload-pre mt-1">{{ formatJsonPretty(inspectedTx.decodedPayload) }}</pre>
+            </div>
+            <p v-if="inspectedTx.error" class="ledger-error-text mt-2">{{ inspectedTx.error }}</p>
+            <div v-if="inspectedTx.rawInputHex" class="mt-2">
+              <button type="button" class="step-ledger-btn" @click="showRawHex = !showRawHex">
+                {{ showRawHex ? 'Ẩn calldata hex' : 'Xem calldata hex gốc' }}
+              </button>
+              <pre v-if="showRawHex" class="ledger-payload-pre mt-1">{{ inspectedTx.rawInputHex }}</pre>
+            </div>
           </div>
         </div>
       </div>
@@ -1581,5 +1821,111 @@ watch(
     flex-wrap: wrap;
     row-gap: 4px;
   }
+}
+
+.step-chain-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 0 25px;
+  align-items: center;
+}
+
+.step-hash-chip,
+.step-proof-chip {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.6875rem;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--ink-600);
+  border: 1px solid var(--line);
+}
+
+.step-ledger-btn {
+  font-family: inherit;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid #bae6fd;
+  background: #e0f2fe;
+  color: #0369a1;
+  cursor: pointer;
+}
+
+.step-ledger-btn:hover {
+  background: #bae6fd;
+}
+
+.ledger-dual-box {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ledger-dual-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--ink-500);
+}
+
+.ledger-card-mini {
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 0.75rem;
+}
+
+.ledger-card-mini__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.ledger-card-mini__tx {
+  word-break: break-all;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.6875rem;
+  color: var(--ink-600);
+}
+
+.ledger-payload-pre {
+  margin: 6px 0 0;
+  padding: 8px;
+  border-radius: 4px;
+  background: #0f172a;
+  color: #e2e8f0;
+  font-size: 0.6875rem;
+  max-height: 180px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.ledger-error-text {
+  margin: 4px 0 0;
+  color: #b45309;
+  font-size: 0.75rem;
+}
+
+.modal-card--wide {
+  max-width: 620px;
+  width: 92vw;
+}
+
+.mono-wrap {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.75rem;
+  word-break: break-all;
 }
 </style>

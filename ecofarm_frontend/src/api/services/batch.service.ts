@@ -16,10 +16,12 @@ import type {
   ExportedBatchParams,
   ExtraQrRequest,
   ExtraQrResponse,
+  OnChainLedgerData,
   ProofBundle,
   PublicTrace,
   QrExportHistory,
   QrLabelPreview,
+  TraceLedgerResponse,
   TransitionBatchStatusInput,
   VerifyResult,
   WorkerSummary,
@@ -85,6 +87,14 @@ export const batchService = {
 
   verifyTrace: (code: string) =>
     axios.post<VerifyResult>(`${API_V1}/block-chain/public/trace/${code}/verify`),
+
+  getTraceLedger: (code: string) =>
+    axios.get<TraceLedgerResponse>(`${API_V1}/block-chain/public/trace/${code}/ledger`),
+
+  getLedgerTransaction: (txHash: string, chain: 'besu' | 'polygon' = 'besu') =>
+    axios.get<OnChainLedgerData>(`${API_V1}/block-chain/public/ledger/tx/${txHash}`, {
+      params: { chain },
+    }),
 
   listBatches: (params: BatchListParams) =>
     axios
