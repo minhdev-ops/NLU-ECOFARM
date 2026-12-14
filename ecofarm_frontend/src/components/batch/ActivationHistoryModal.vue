@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { AnchorStatus, ProofBundle } from '@/api/types/batch'
 import { anchorStatusLabel } from '@/api/types/batch'
 import type { ProofEvent } from '@/api/types/batch'
@@ -16,6 +17,33 @@ const props = defineProps<{
   proofBundle?: ProofBundle | null
   anchorStatus?: AnchorStatus | null
 }>()
+
+const isPublicChainName = (name?: string | null) => {
+  const n = (name ?? '').toLowerCase()
+  return n.includes('polygon') || n.includes('amoy') || n === 'public'
+}
+
+const publicBundleAnchor = computed(() => {
+  const anchor = props.proofBundle?.anchor
+  return anchor && isPublicChainName(anchor.chainName) ? anchor : null
+})
+
+const publicStatus = computed(
+  () => props.anchorStatus?.publicChain?.status || publicBundleAnchor.value?.status,
+)
+
+const publicTxHash = computed(
+  () =>
+    props.anchorStatus?.publicChain?.blockchainTxHash ||
+    props.anchorStatus?.publicChain?.txHash ||
+    publicBundleAnchor.value?.blockchainTxHash ||
+    publicBundleAnchor.value?.txHash ||
+    '',
+)
+
+const publicBlockNumber = computed(
+  () => props.anchorStatus?.publicChain?.blockNumber || publicBundleAnchor.value?.blockNumber,
+)
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
@@ -48,12 +76,10 @@ const formatTime = (ts?: number) => {
           <div class="ef-anchor-list__head">
             <span class="ef-anchor-list__name">Neo lên Polygon — chuỗi công khai</span>
             <SoftBadge
-              :label="
-                anchorStatusLabel(anchorStatus?.publicChain?.status || proofBundle?.anchor?.status)
-              "
+              :label="anchorStatusLabel(publicStatus)"
               :variant="
-                anchorStatus?.publicChain?.status === 'CONFIRMED' ||
-                anchorStatus?.publicChain?.status === 'SUCCESS'
+                publicStatus === 'CONFIRMED' ||
+                publicStatus === 'SUCCESS'
                   ? 'success'
                   : 'warning'
               "
@@ -61,22 +87,12 @@ const formatTime = (ts?: number) => {
           </div>
           <div class="ef-anchor-list__line">
             TxHash:
-            <span class="ef-mono">{{
-              anchorStatus?.publicChain?.blockchainTxHash ||
-              anchorStatus?.publicChain?.txHash ||
-              proofBundle?.anchor?.blockchainTxHash ||
-              proofBundle?.anchor?.txHash ||
-              'Chưa gửi giao dịch lên Polygon'
-            }}</span>
+            <span class="ef-mono">{{ publicTxHash || 'Chưa gửi giao dịch lên Polygon' }}</span>
           </div>
           <div class="ef-anchor-list__meta">
             <span>
               Khối:
-              {{
-                anchorStatus?.publicChain?.blockNumber || proofBundle?.anchor?.blockNumber
-                  ? '#' + (anchorStatus?.publicChain?.blockNumber || proofBundle?.anchor?.blockNumber)
-                  : '—'
-              }}
+              {{ publicBlockNumber ? '#' + publicBlockNumber : '—' }}
             </span>
             <span>Mạng: Polygon Amoy (Chain ID 80002)</span>
           </div>
