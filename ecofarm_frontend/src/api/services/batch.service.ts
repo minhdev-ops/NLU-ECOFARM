@@ -1,5 +1,5 @@
 import axios from '@/api/clients/axios'
-import { API_V1 } from '@/api/constants'
+import { API_V1,API_V2 } from '@/api/constants'
 import type { ApiResponse } from '@/api/types/common'
 import type {
   ActivateBatchRequest,
@@ -31,7 +31,7 @@ import type { BatchHistoryEntry, QrCodeListResponse } from '@/api/types/qr'
 
 export const batchService = {
   activateBatch: (batchId: number, data: ActivateBatchRequest) =>
-    axios.post<ApiResponse<ActivateResponse>>(`${API_V1}/batches/${batchId}/activate`, data),
+    axios.post<ApiResponse<ActivateResponse>>(`${API_V2}/batches/${batchId}/activate`, data),
 
   exportQrLabels: (batchId: number, params?: ExportQrParams) =>
     axios.get(`${API_V1}/batches/${batchId}/qr`, {
@@ -51,7 +51,7 @@ export const batchService = {
 
   listQrLabels: (batchId: number) =>
     axios
-      .get<ApiResponse<QrLabelPreview[]>>(`${API_V1}/batches/${batchId}/qr/codes`)
+      .get<ApiResponse<QrLabelPreview[]>>(`${API_V2}/batches/${batchId}/qr/codes`)
       .then((r) => r.data.data),
 
   listQrExportHistory: (batchId: number) =>

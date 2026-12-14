@@ -65,6 +65,8 @@ class BatchStatusTransitionTest {
                 .batchCode("DL-GH1-010126")
                 .greenhouse(gh)
                 .variety(variety)
+                .createdBy(engineer)
+                .assignedEngineer(engineer)
                 .status(BatchStatus.DRAFT)
                 .startDate(System.currentTimeMillis() - 86_400_000L * 5)
                 .build();

@@ -7,6 +7,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
@@ -26,6 +27,15 @@ public class QcResponse {
     private Integer failCount;
     private Double avgBrix;
     private Double avgWeightKg;
+    private BigDecimal minBrix;
+    private BigDecimal maxBrix;
+    private BigDecimal minWeight;
+    private BigDecimal maxWeight;
+    private Integer minIsolationDays;
+    private BigDecimal toleranceMinBrix;
+    private BigDecimal toleranceMaxBrix;
+    private BigDecimal toleranceMinWeight;
+    private BigDecimal toleranceMaxWeight;
     private Boolean passed;
     private Integer attemptNumber;
     private String failureReason;

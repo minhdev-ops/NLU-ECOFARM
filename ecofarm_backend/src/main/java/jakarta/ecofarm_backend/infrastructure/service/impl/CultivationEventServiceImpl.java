@@ -66,6 +66,11 @@ public class CultivationEventServiceImpl implements CultivationEventService {
     }
 
     @Override
+    public Long countReviewPage(Long greenhouseId, EventReviewStatus reviewStatus, Long excludeRecordedById, Long ownerEngineerId) {
+        return this.cultivationEventRepository.countReviewPage(greenhouseId, reviewStatus, excludeRecordedById, ownerEngineerId);
+    }
+
+    @Override
     public CultivationEvent save(CultivationEvent event) {
         if (event.getId() == null && (event.getPrevHash() == null || event.getPrevHash().isBlank())) {
             applyPrevHash(event);

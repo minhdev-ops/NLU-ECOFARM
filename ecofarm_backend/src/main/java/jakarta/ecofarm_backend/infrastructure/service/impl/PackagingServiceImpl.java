@@ -19,6 +19,7 @@ import jakarta.ecofarm_backend.infrastructure.persistence.entity.Anchor;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.AuditLog;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Batch;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.CultivationEvent;
+import jakarta.ecofarm_backend.infrastructure.persistence.entity.Fruit;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.MerkleSnapshot;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.OutboxEvent;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.PackageEntity;
@@ -36,6 +37,7 @@ import jakarta.ecofarm_backend.infrastructure.service.ActivationResult;
 import jakarta.ecofarm_backend.infrastructure.service.ExportedBatchPageResult;
 import jakarta.ecofarm_backend.infrastructure.service.ExportedBatchView;
 import jakarta.ecofarm_backend.infrastructure.service.ExtraQrResult;
+import jakarta.ecofarm_backend.infrastructure.service.FruitService;
 import jakarta.ecofarm_backend.infrastructure.service.MerkleBatchingService;
 import jakarta.ecofarm_backend.infrastructure.service.MerkleTreeService;
 import jakarta.ecofarm_backend.infrastructure.service.OutboxEventService;
@@ -102,6 +104,9 @@ public class PackagingServiceImpl implements PackagingService {
 
     @Inject
     QrLabelExportService qrLabelExportService;
+
+    @Inject
+    FruitService fruitService;
 
     @Inject
     BlockchainConfig blockchainConfig;
@@ -257,6 +262,34 @@ public class PackagingServiceImpl implements PackagingService {
 
     @Override
     @Transactional
+    public ActivationResult activateBatchV2(Long batchId, Integer unitCount, BigDecimal weightKg,
+                                            String notes, Long version, Long actorId, Boolean publishPublic) {
+        ActivationResult result = activateBatch(batchId, unitCount, weightKg, notes, version, actorId, publishPublic);
+
+        PackageEntity pkg = result.pkg();
+        long now = pkg.getPackedAt() != null ? pkg.getPackedAt() : System.currentTimeMillis();
+        QrCode sharedQr = generateQrBatch(pkg, BATCH_QR_LABEL_COUNT, QrCodeStatus.GENERATED, now).get(0);
+
+        int safeUnitCount = pkg.getUnitCount() != null ? pkg.getUnitCount() : 0;
+        List<Fruit> fruits = fruitService.generateForQrCode(sharedQr, safeUnitCount);
+
+        Map<String, Object> auditDetail = new LinkedHashMap<>(result.auditDetail());
+        auditDetail.put("qrCodeId", sharedQr.getId());
+        auditDetail.put("qrCode", sharedQr.getQrCode());
+        auditDetail.put("fruitCount", fruits.size());
+
+        return new ActivationResult(
+                result.batch(),
+                pkg,
+                result.snapshot(),
+                result.rootHash(),
+                result.eventCount(),
+                result.outboxId(),
+                auditDetail);
+    }
+
+    @Override
+    @Transactional
     public QrExportResult prepareQrExport(Long batchId, boolean reprint, Integer fromSerial, Integer toSerial, String format) {
         Batch batch = batchRepository.findById(batchId);
         if (batch == null) {
@@ -373,6 +406,42 @@ public class PackagingServiceImpl implements PackagingService {
         long now = System.currentTimeMillis();
         QrCode qr = ensureSingleBatchQrCode(pkg, QrCodeStatus.GENERATED, now);
         return List.of(qrLabelExportService.buildLabelPreview(batch, pkg.getId(), qr, 1, frontendBaseUrl));
+    }
+
+    @Override
+    public List<QrLabelView> listQrLabelsV2(Long batchId) {
+        Batch batch = batchRepository.findById(batchId);
+        if (batch == null) {
+            throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
+        }
+
+        if (!isQrViewableStatus(batch.getStatus())) {
+            throw new ConflictException(ErrorCode.BATCH_NOT_ACTIVE,
+                    List.of("Batch status is '" + batch.getStatus() + "', required 'ACTIVE', 'ANCHORING', 'SHIPPED', or 'RECALLED'"));
+        }
+
+        PackageEntity pkg = packageRepository.findLatestByBatchId(batchId);
+        if (pkg == null) {
+            throw new EntityNotFoundException(ErrorCode.PACKAGE_NOT_FOUND);
+        }
+
+        List<QrCode> existing = qrCodeRepository.findByPackageIdOrderByIdAsc(pkg.getId());
+        if (existing.isEmpty()) {
+            return List.of();
+        }
+
+        QrCode sharedQr = existing.get(0);
+        List<Fruit> fruits = fruitService.findByQrCodeIdOrderBySerialNoAsc(sharedQr.getId());
+        if (fruits.isEmpty()) {
+            return List.of(qrLabelExportService.buildLabelPreview(batch, pkg.getId(), sharedQr, 1, frontendBaseUrl));
+        }
+
+        List<QrLabelView> views = new ArrayList<>(fruits.size());
+        for (Fruit fruit : fruits) {
+            views.add(qrLabelExportService.buildLabelPreview(
+                    batch, pkg.getId(), sharedQr, fruit.getSerialNo(), frontendBaseUrl));
+        }
+        return views;
     }
 
     private QrCode ensureSingleBatchQrCode(PackageEntity pkg, QrCodeStatus initialStatus, long now) {

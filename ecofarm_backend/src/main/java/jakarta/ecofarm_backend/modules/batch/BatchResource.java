@@ -8,6 +8,7 @@ import jakarta.ecofarm_backend.modules.batch.dto.AssignWorkersRequest;
 import jakarta.ecofarm_backend.modules.batch.dto.CreateBatchRequest;
 import jakarta.ecofarm_backend.modules.batch.dto.HarvestRequest;
 import jakarta.ecofarm_backend.modules.batch.dto.QcResponse;
+import jakarta.ecofarm_backend.modules.batch.dto.ReassignBatchEngineerRequest;
 import jakarta.ecofarm_backend.modules.batch.dto.RecordQcRequest;
 import jakarta.ecofarm_backend.modules.batch.dto.ReviewQcRequest;
 import jakarta.ecofarm_backend.modules.batch.dto.TransitionBatchStatusRequest;
@@ -84,7 +85,7 @@ public class BatchResource {
 
     @GET
     @Path("/{id}/workers")
-    @RequireRoles({"ENGINEER", "FARMER"})
+    @RequireRoles({"ADMIN", "ENGINEER", "FARMER"})
     public BaseResponse<CursorPageResponse<WorkerSummaryResponse>> findAssignedWorkersByBatchId(@PathParam("id") Long id, @QueryParam("lastIndex") Long lastIndex) {
         return batchFacade.findAssignedWorkersByBatchId(id, lastIndex);
     }
@@ -114,6 +115,14 @@ public class BatchResource {
     @RequireRoles({"ENGINEER"})
     public BaseResponse<BatchDetailResponse> updateBatch(@PathParam("id") @Positive Long id, @Valid UpdateBatchRequest request) {
         return batchFacade.updateBatch(id, request);
+    }
+
+    @PATCH
+    @Path("/{id}/engineer")
+    @RequireRoles({"ADMIN"})
+    public BaseResponse<BatchDetailResponse> reassignEngineer(@PathParam("id") @Positive Long id,
+                                                              @Valid ReassignBatchEngineerRequest request) {
+        return batchFacade.reassignEngineer(id, request);
     }
 
     @DELETE

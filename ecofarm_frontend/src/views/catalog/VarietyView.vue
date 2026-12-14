@@ -63,9 +63,16 @@ const searchText = ref('')
 const form = reactive({
   code: '',
   name: '',
-  daysPollinationToHarvest: '',
+  growthCycleDays: '',
   minBrix: '',
+  maxBrix: '',
+  minWeight: '',
+  maxWeight: '',
   minIsolationDays: '',
+  toleranceMinBrix: '',
+  toleranceMaxBrix: '',
+  toleranceMinWeight: '',
+  toleranceMaxWeight: '',
   description: '',
   active: true,
 })
@@ -73,9 +80,16 @@ const form = reactive({
 const resetForm = () => {
   form.code = ''
   form.name = ''
-  form.daysPollinationToHarvest = ''
+  form.growthCycleDays = ''
   form.minBrix = ''
+  form.maxBrix = ''
+  form.minWeight = ''
+  form.maxWeight = ''
   form.minIsolationDays = ''
+  form.toleranceMinBrix = ''
+  form.toleranceMaxBrix = ''
+  form.toleranceMinWeight = ''
+  form.toleranceMaxWeight = ''
   form.description = ''
   form.active = true
 }
@@ -92,9 +106,16 @@ const openEdit = (row: Variety) => {
   editing.value = row
   form.code = row.code ?? ''
   form.name = row.name
-  form.daysPollinationToHarvest = (row.daysPollinationToHarvest ?? row.growthCycleDays)?.toString() ?? ''
+  form.growthCycleDays = row.growthCycleDays?.toString() ?? ''
   form.minBrix = row.minBrix?.toString() ?? ''
+  form.maxBrix = row.maxBrix?.toString() ?? ''
+  form.minWeight = row.minWeight?.toString() ?? ''
+  form.maxWeight = row.maxWeight?.toString() ?? ''
   form.minIsolationDays = row.minIsolationDays?.toString() ?? ''
+  form.toleranceMinBrix = row.toleranceMinBrix?.toString() ?? ''
+  form.toleranceMaxBrix = row.toleranceMaxBrix?.toString() ?? ''
+  form.toleranceMinWeight = row.toleranceMinWeight?.toString() ?? ''
+  form.toleranceMaxWeight = row.toleranceMaxWeight?.toString() ?? ''
   form.description = row.description ?? ''
   form.active = row.active
   formError.value = null
@@ -102,7 +123,12 @@ const openEdit = (row: Variety) => {
   showModal.value = true
 }
 
-const toNumberOrNull = (value: string) => (value.trim() === '' ? null : Number(value))
+const toNumberOrNull = (value: string): number | null => {
+  const trimmed = value.trim()
+  if (trimmed === '') return null
+  const num = Number(trimmed)
+  return Number.isFinite(num) ? num : Number.NaN
+}
 
 const submit = async () => {
   formError.value = null
@@ -112,19 +138,131 @@ const submit = async () => {
     formError.value = 'Vui lòng nhập mã giống.'
     return
   }
+  if (code.length > 32) {
+    formError.value = 'Mã giống tối đa 32 ký tự.'
+    return
+  }
   if (!name) {
     formError.value = 'Vui lòng nhập tên giống.'
     return
   }
-  const expectedDays = toNumberOrNull(form.daysPollinationToHarvest)
+  if (name.length > 128) {
+    formError.value = 'Tên giống tối đa 128 ký tự.'
+    return
+  }
+
+  const growthCycleDays = toNumberOrNull(form.growthCycleDays)
+  if (
+    growthCycleDays != null &&
+    (!Number.isInteger(growthCycleDays) || growthCycleDays < 1 || growthCycleDays > 365)
+  ) {
+    formError.value = 'Chu kỳ sinh trưởng phải là số nguyên từ 1 đến 365 ngày.'
+    return
+  }
+
+  const minIsolationDays = toNumberOrNull(form.minIsolationDays)
+  if (
+    minIsolationDays != null &&
+    (!Number.isInteger(minIsolationDays) || minIsolationDays < 0 || minIsolationDays > 180)
+  ) {
+    formError.value = 'Số ngày cách ly tối thiểu phải là số nguyên từ 0 đến 180.'
+    return
+  }
+
+  const minBrix = toNumberOrNull(form.minBrix)
+  const maxBrix = toNumberOrNull(form.maxBrix)
+  if (minBrix == null || Number.isNaN(minBrix) || minBrix < 0 || minBrix > 30) {
+    formError.value = 'Vui lòng nhập độ Brix tối thiểu hợp lệ (0.0 – 30.0).'
+    return
+  }
+  if (maxBrix == null || Number.isNaN(maxBrix) || maxBrix < 0 || maxBrix > 30) {
+    formError.value = 'Vui lòng nhập độ Brix tối đa hợp lệ (0.0 – 30.0).'
+    return
+  }
+  if (minBrix > maxBrix) {
+    formError.value = 'Độ Brix tối thiểu không được lớn hơn độ Brix tối đa.'
+    return
+  }
+
+  const minWeight = toNumberOrNull(form.minWeight)
+  const maxWeight = toNumberOrNull(form.maxWeight)
+  if (minWeight == null || Number.isNaN(minWeight) || minWeight < 0.1 || minWeight > 10) {
+    formError.value = 'Vui lòng nhập khối lượng tối thiểu hợp lệ (0.1 – 10.0 kg).'
+    return
+  }
+  if (maxWeight == null || Number.isNaN(maxWeight) || maxWeight < 0.1 || maxWeight > 10) {
+    formError.value = 'Vui lòng nhập khối lượng tối đa hợp lệ (0.1 – 10.0 kg).'
+    return
+  }
+  if (minWeight > maxWeight) {
+    formError.value = 'Khối lượng tối thiểu không được lớn hơn khối lượng tối đa.'
+    return
+  }
+
+  const toleranceMinBrix = toNumberOrNull(form.toleranceMinBrix)
+  const toleranceMaxBrix = toNumberOrNull(form.toleranceMaxBrix)
+  if (
+    toleranceMinBrix != null &&
+    (Number.isNaN(toleranceMinBrix) || toleranceMinBrix < 0 || toleranceMinBrix > 30)
+  ) {
+    formError.value = 'Dung sai độ Brix tối thiểu phải từ 0.0 đến 30.0.'
+    return
+  }
+  if (
+    toleranceMaxBrix != null &&
+    (Number.isNaN(toleranceMaxBrix) || toleranceMaxBrix < 0 || toleranceMaxBrix > 30)
+  ) {
+    formError.value = 'Dung sai độ Brix tối đa phải từ 0.0 đến 30.0.'
+    return
+  }
+  if (
+    toleranceMinBrix != null &&
+    toleranceMaxBrix != null &&
+    toleranceMinBrix > toleranceMaxBrix
+  ) {
+    formError.value = 'Dung sai độ Brix tối thiểu không được lớn hơn dung sai độ Brix tối đa.'
+    return
+  }
+
+  const toleranceMinWeight = toNumberOrNull(form.toleranceMinWeight)
+  const toleranceMaxWeight = toNumberOrNull(form.toleranceMaxWeight)
+  if (
+    toleranceMinWeight != null &&
+    (Number.isNaN(toleranceMinWeight) || toleranceMinWeight < 0.1 || toleranceMinWeight > 10)
+  ) {
+    formError.value = 'Dung sai khối lượng tối thiểu phải từ 0.1 đến 10.0 kg.'
+    return
+  }
+  if (
+    toleranceMaxWeight != null &&
+    (Number.isNaN(toleranceMaxWeight) || toleranceMaxWeight < 0.1 || toleranceMaxWeight > 10)
+  ) {
+    formError.value = 'Dung sai khối lượng tối đa phải từ 0.1 đến 10.0 kg.'
+    return
+  }
+  if (
+    toleranceMinWeight != null &&
+    toleranceMaxWeight != null &&
+    toleranceMinWeight > toleranceMaxWeight
+  ) {
+    formError.value = 'Dung sai khối lượng tối thiểu không được lớn hơn dung sai khối lượng tối đa.'
+    return
+  }
+
   const payload: VarietyInput = {
     code,
     name,
     description: form.description.trim() || null,
-    daysPollinationToHarvest: expectedDays,
-    growthCycleDays: expectedDays,
-    minBrix: toNumberOrNull(form.minBrix),
-    minIsolationDays: toNumberOrNull(form.minIsolationDays),
+    growthCycleDays,
+    minBrix,
+    maxBrix,
+    minWeight,
+    maxWeight,
+    minIsolationDays,
+    toleranceMinBrix,
+    toleranceMaxBrix,
+    toleranceMinWeight,
+    toleranceMaxWeight,
   }
   if (editing.value) {
     payload.active = form.active
@@ -166,6 +304,16 @@ const openStop = (row: Variety) => {
 const confirmStop = async () => {
   const row = stopTarget.value
   if (!row) return
+  if (
+    row.minBrix == null ||
+    row.maxBrix == null ||
+    row.minWeight == null ||
+    row.maxWeight == null
+  ) {
+    stopError.value =
+      'Giống này chưa có đủ ngưỡng độ Brix / khối lượng. Vui lòng nhấn "Sửa" để cập nhật thông số và chọn trạng thái "Đã ẩn".'
+    return
+  }
   try {
     await save({
       id: row.id,
@@ -173,10 +321,16 @@ const confirmStop = async () => {
         code: row.code ?? `VAR-${row.id}`,
         name: row.name,
         description: row.description,
-        daysPollinationToHarvest: row.daysPollinationToHarvest ?? row.growthCycleDays,
-        growthCycleDays: row.growthCycleDays ?? row.daysPollinationToHarvest,
+        growthCycleDays: row.growthCycleDays,
         minBrix: row.minBrix,
+        maxBrix: row.maxBrix,
+        minWeight: row.minWeight,
+        maxWeight: row.maxWeight,
         minIsolationDays: row.minIsolationDays,
+        toleranceMinBrix: row.toleranceMinBrix,
+        toleranceMaxBrix: row.toleranceMaxBrix,
+        toleranceMinWeight: row.toleranceMinWeight,
+        toleranceMaxWeight: row.toleranceMaxWeight,
         active: false,
         version: row.version,
       },
@@ -214,9 +368,23 @@ const resetFilter = () => {
   load()
 }
 
-const expectedHarvestDays = (row: Variety) => row.daysPollinationToHarvest ?? row.growthCycleDays
 const formatDays = (value: number | null | undefined) => (value == null ? '—' : `${value} ngày`)
-const formatBrix = (value: number | null | undefined) => (value == null ? '—' : `≥ ${value}°Bx`)
+const formatRange = (
+  min: number | null | undefined,
+  max: number | null | undefined,
+  unit: string,
+) => {
+  if (min != null && max != null) return `${min}–${max}${unit}`
+  if (min != null) return `≥ ${min}${unit}`
+  if (max != null) return `≤ ${max}${unit}`
+  return '—'
+}
+const formatBrixRange = (min: number | null | undefined, max: number | null | undefined) =>
+  formatRange(min, max, '°Bx')
+const formatWeightRange = (min: number | null | undefined, max: number | null | undefined) =>
+  formatRange(min, max, ' kg')
+const hasTolerance = (min: number | null | undefined, max: number | null | undefined) =>
+  min != null || max != null
 const codeLocked = computed(() => Boolean(editing.value && (editing.value.batchCount ?? 0) > 0 && editing.value.code))
 const modalError = computed(() => formError.value || saveError.value)
 </script>
@@ -225,7 +393,7 @@ const modalError = computed(() => formError.value || saveError.value)
   <div>
     <PageHeader
       title="Quản lý giống dưa"
-      subtitle="Mã giống, tên giống, số ngày thu hoạch dự kiến, độ Brix, thời gian cách ly và số lô."
+      subtitle="Mã giống, tên giống, chu kỳ sinh trưởng, ngưỡng độ Brix, khối lượng, thời gian cách ly và số lô."
     >
       <template #actions>
         <BButton variant="primary" aria-label="+ Thêm giống" @click="openCreate">
@@ -278,7 +446,7 @@ const modalError = computed(() => formError.value || saveError.value)
     </EfFilterPanel>
 
     <section class="ef-panel">
-      <BAlert v-if="error" variant="danger" class="m-4 mb-0">
+      <BAlert v-if="error" :model-value="true" variant="danger" class="m-4 mb-0">
         <FontAwesomeIcon icon="circle-exclamation" aria-hidden="true" />
         <span class="flex-grow-1">Không tải được danh sách giống: {{ error }}</span>
         <BButton size="sm" variant="outline-secondary" @click="load()">Thử lại</BButton>
@@ -294,8 +462,9 @@ const modalError = computed(() => formError.value || saveError.value)
             <tr>
               <SortHeader field="code" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Mã giống</SortHeader>
               <SortHeader field="name" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Tên giống</SortHeader>
-              <SortHeader field="daysPollinationToHarvest" :sort-key="sortKey" :sort-dir="sortDir" class="text-end ef-nowrap" numeric @toggle="toggleSort">Thu hoạch dự kiến</SortHeader>
+              <SortHeader field="growthCycleDays" :sort-key="sortKey" :sort-dir="sortDir" class="text-end ef-nowrap" numeric @toggle="toggleSort">Chu kỳ sinh trưởng</SortHeader>
               <SortHeader field="minBrix" :sort-key="sortKey" :sort-dir="sortDir" class="text-end ef-nowrap" numeric @toggle="toggleSort">Độ Brix</SortHeader>
+              <SortHeader field="minWeight" :sort-key="sortKey" :sort-dir="sortDir" class="text-end ef-nowrap" numeric @toggle="toggleSort">Khối lượng</SortHeader>
               <SortHeader field="minIsolationDays" :sort-key="sortKey" :sort-dir="sortDir" class="text-end ef-nowrap" numeric @toggle="toggleSort">Cách ly</SortHeader>
               <SortHeader field="batchCount" :sort-key="sortKey" :sort-dir="sortDir" class="text-end" numeric @toggle="toggleSort">Số lô</SortHeader>
               <th scope="col">Trạng thái</th>
@@ -304,7 +473,7 @@ const modalError = computed(() => formError.value || saveError.value)
           </thead>
           <tbody>
             <tr v-if="pageRows.length === 0">
-              <td colspan="8">
+              <td colspan="9">
                 <div class="ef-empty">
                   <span class="ef-empty__icon">
                     <FontAwesomeIcon icon="seedling" aria-hidden="true" />
@@ -329,8 +498,25 @@ const modalError = computed(() => formError.value || saveError.value)
                   {{ row.description }}
                 </div>
               </td>
-              <td class="ef-cell-num">{{ formatDays(expectedHarvestDays(row)) }}</td>
-              <td class="ef-cell-num">{{ formatBrix(row.minBrix) }}</td>
+              <td class="ef-cell-num">{{ formatDays(row.growthCycleDays) }}</td>
+              <td class="ef-cell-num">
+                <div>{{ formatBrixRange(row.minBrix, row.maxBrix) }}</div>
+                <div
+                  v-if="hasTolerance(row.toleranceMinBrix, row.toleranceMaxBrix)"
+                  class="small text-body-secondary"
+                >
+                  Dung sai: {{ formatBrixRange(row.toleranceMinBrix, row.toleranceMaxBrix) }}
+                </div>
+              </td>
+              <td class="ef-cell-num">
+                <div>{{ formatWeightRange(row.minWeight, row.maxWeight) }}</div>
+                <div
+                  v-if="hasTolerance(row.toleranceMinWeight, row.toleranceMaxWeight)"
+                  class="small text-body-secondary"
+                >
+                  Dung sai: {{ formatWeightRange(row.toleranceMinWeight, row.toleranceMaxWeight) }}
+                </div>
+              </td>
               <td class="ef-cell-num">{{ formatDays(row.minIsolationDays) }}</td>
               <td class="ef-cell-num">{{ row.batchCount ?? 0 }}</td>
               <td>
@@ -397,12 +583,32 @@ const modalError = computed(() => formError.value || saveError.value)
 
           <dl class="ef-mcard__meta">
             <div>
-              <dt>Thu hoạch dự kiến</dt>
-              <dd>{{ formatDays(expectedHarvestDays(row)) }}</dd>
+              <dt>Chu kỳ sinh trưởng</dt>
+              <dd>{{ formatDays(row.growthCycleDays) }}</dd>
             </div>
             <div>
-              <dt>Độ Brix tối thiểu</dt>
-              <dd>{{ formatBrix(row.minBrix) }}</dd>
+              <dt>Độ Brix</dt>
+              <dd>
+                {{ formatBrixRange(row.minBrix, row.maxBrix) }}
+                <span
+                  v-if="hasTolerance(row.toleranceMinBrix, row.toleranceMaxBrix)"
+                  class="d-block small text-body-secondary"
+                >
+                  Dung sai: {{ formatBrixRange(row.toleranceMinBrix, row.toleranceMaxBrix) }}
+                </span>
+              </dd>
+            </div>
+            <div>
+              <dt>Khối lượng</dt>
+              <dd>
+                {{ formatWeightRange(row.minWeight, row.maxWeight) }}
+                <span
+                  v-if="hasTolerance(row.toleranceMinWeight, row.toleranceMaxWeight)"
+                  class="d-block small text-body-secondary"
+                >
+                  Dung sai: {{ formatWeightRange(row.toleranceMinWeight, row.toleranceMaxWeight) }}
+                </span>
+              </dd>
             </div>
             <div>
               <dt>Số ngày cách ly</dt>
@@ -442,14 +648,14 @@ const modalError = computed(() => formError.value || saveError.value)
       />
     </section>
 
-    <BModal v-model="showModal" :title="editing ? 'Sửa giống dưa' : 'Thêm giống dưa'" centered>
+    <BModal v-model="showModal" :title="editing ? 'Sửa giống dưa' : 'Thêm giống dưa'" size="lg" centered>
       <BAlert v-if="modalError" :model-value="true" variant="danger" dismissible>
         {{ modalError }}
       </BAlert>
       <form class="d-flex flex-column gap-3" novalidate @submit.prevent="submit">
         <div class="row g-3">
           <div class="col-12 col-sm-5">
-            <label class="form-label" for="v-code">Mã giống</label>
+            <label class="form-label" for="v-code">Mã giống <span class="text-danger">*</span></label>
             <BFormInput
               id="v-code"
               v-model="form.code"
@@ -461,24 +667,65 @@ const modalError = computed(() => formError.value || saveError.value)
             <div v-if="codeLocked" class="form-text">Không thể đổi mã khi đã có lô sử dụng.</div>
           </div>
           <div class="col-12 col-sm-7">
-            <label class="form-label" for="v-name">Tên giống</label>
-            <BFormInput id="v-name" v-model="form.name" required maxlength="255" placeholder="VD: Dưa lưới Ichiba" />
+            <label class="form-label" for="v-name">Tên giống <span class="text-danger">*</span></label>
+            <BFormInput id="v-name" v-model="form.name" required maxlength="128" placeholder="VD: Dưa lưới Ichiba" />
           </div>
         </div>
         <div class="row g-3">
-          <div class="col-12 col-sm-4">
-            <label class="form-label" for="v-days">Thu hoạch dự kiến (ngày)</label>
-            <BFormInput id="v-days" v-model="form.daysPollinationToHarvest" type="number" min="1" max="365" placeholder="VD: 45" />
+          <div class="col-12 col-sm-6">
+            <label class="form-label" for="v-cycle">Chu kỳ sinh trưởng (ngày)</label>
+            <BFormInput id="v-cycle" v-model="form.growthCycleDays" type="number" min="1" max="365" placeholder="VD: 75" />
           </div>
-          <div class="col-12 col-sm-4">
-            <label class="form-label" for="v-brix">Độ Brix tối thiểu (°Bx)</label>
-            <BFormInput id="v-brix" v-model="form.minBrix" type="number" step="0.1" min="0" max="30" placeholder="VD: 13.5" />
-          </div>
-          <div class="col-12 col-sm-4">
+          <div class="col-12 col-sm-6">
             <label class="form-label" for="v-iso">Cách ly tối thiểu (ngày)</label>
             <BFormInput id="v-iso" v-model="form.minIsolationDays" type="number" min="0" max="180" placeholder="VD: 14" />
           </div>
         </div>
+
+        <div class="border-top pt-3">
+          <div class="fw-semibold small text-body-secondary mb-2">Tiêu chuẩn QC (bắt buộc)</div>
+          <div class="row g-3">
+            <div class="col-6 col-sm-3">
+              <label class="form-label" for="v-min-brix">Brix tối thiểu (°Bx) <span class="text-danger">*</span></label>
+              <BFormInput id="v-min-brix" v-model="form.minBrix" type="number" step="0.1" min="0" max="30" required placeholder="VD: 14.0" />
+            </div>
+            <div class="col-6 col-sm-3">
+              <label class="form-label" for="v-max-brix">Brix tối đa (°Bx) <span class="text-danger">*</span></label>
+              <BFormInput id="v-max-brix" v-model="form.maxBrix" type="number" step="0.1" min="0" max="30" required placeholder="VD: 16.5" />
+            </div>
+            <div class="col-6 col-sm-3">
+              <label class="form-label" for="v-min-weight">KL tối thiểu (kg) <span class="text-danger">*</span></label>
+              <BFormInput id="v-min-weight" v-model="form.minWeight" type="number" step="0.05" min="0.1" max="10" required placeholder="VD: 1.2" />
+            </div>
+            <div class="col-6 col-sm-3">
+              <label class="form-label" for="v-max-weight">KL tối đa (kg) <span class="text-danger">*</span></label>
+              <BFormInput id="v-max-weight" v-model="form.maxWeight" type="number" step="0.05" min="0.1" max="10" required placeholder="VD: 2.0" />
+            </div>
+          </div>
+        </div>
+
+        <div class="border-top pt-3">
+          <div class="fw-semibold small text-body-secondary mb-2">Khoảng dung sai QC (tuỳ chọn)</div>
+          <div class="row g-3">
+            <div class="col-6 col-sm-3">
+              <label class="form-label" for="v-tol-min-brix">Dung sai Brix min (°Bx)</label>
+              <BFormInput id="v-tol-min-brix" v-model="form.toleranceMinBrix" type="number" step="0.1" min="0" max="30" placeholder="VD: 13.0" />
+            </div>
+            <div class="col-6 col-sm-3">
+              <label class="form-label" for="v-tol-max-brix">Dung sai Brix max (°Bx)</label>
+              <BFormInput id="v-tol-max-brix" v-model="form.toleranceMaxBrix" type="number" step="0.1" min="0" max="30" placeholder="VD: 17.0" />
+            </div>
+            <div class="col-6 col-sm-3">
+              <label class="form-label" for="v-tol-min-weight">Dung sai KL min (kg)</label>
+              <BFormInput id="v-tol-min-weight" v-model="form.toleranceMinWeight" type="number" step="0.05" min="0.1" max="10" placeholder="VD: 1.0" />
+            </div>
+            <div class="col-6 col-sm-3">
+              <label class="form-label" for="v-tol-max-weight">Dung sai KL max (kg)</label>
+              <BFormInput id="v-tol-max-weight" v-model="form.toleranceMaxWeight" type="number" step="0.05" min="0.1" max="10" placeholder="VD: 2.2" />
+            </div>
+          </div>
+        </div>
+
         <div>
           <label class="form-label" for="v-desc">Mô tả</label>
           <BFormTextarea id="v-desc" v-model="form.description" rows="2" maxlength="1000" />
@@ -505,7 +752,7 @@ const modalError = computed(() => formError.value || saveError.value)
     </BModal>
 
     <BModal v-model="showDeleteModal" title="Xóa giống dưa" centered>
-      <BAlert v-if="deleteError" variant="danger" dismissible>
+      <BAlert v-if="deleteError" :model-value="true" variant="danger" dismissible>
         {{ deleteError }}
       </BAlert>
       <p class="mb-0">
@@ -522,7 +769,7 @@ const modalError = computed(() => formError.value || saveError.value)
     </BModal>
 
     <BModal v-model="showStopModal" title="Ngừng dùng giống dưa" centered>
-      <BAlert v-if="stopError" variant="danger" dismissible>{{ stopError }}</BAlert>
+      <BAlert v-if="stopError" :model-value="true" variant="danger" dismissible>{{ stopError }}</BAlert>
       <p class="mb-2">
         Giống <strong>{{ stopTarget?.name }}</strong> đang được
         <strong>{{ stopTarget?.batchCount }}</strong> lô sử dụng nên không thể xóa.

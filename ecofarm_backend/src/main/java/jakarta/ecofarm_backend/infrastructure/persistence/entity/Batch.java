@@ -39,6 +39,11 @@ public class Batch extends BaseEntity {
     @JsonIgnore
     private User createdBy;
 
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "assigned_engineer_id", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @JsonIgnore
+    private User assignedEngineer;
+
     @Column(name = "batch_code", nullable = false, unique = true, length = 100)
     private String batchCode;
 
@@ -109,6 +114,18 @@ public class Batch extends BaseEntity {
 
     public void applyStatus(BatchStatus next) {
         this.status = next;
+    }
+
+    public User resolveOwnerEngineer() {
+        return assignedEngineer != null ? assignedEngineer : createdBy;
+    }
+
+    public boolean isOwnedByEngineer(Long userId) {
+        if (userId == null) {
+            return false;
+        }
+        User owner = resolveOwnerEngineer();
+        return owner != null && userId.equals(owner.getId());
     }
 
     @Override

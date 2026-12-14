@@ -47,6 +47,10 @@ public class QrCode extends BaseEntity {
     @Builder.Default
     private List<QrScanLog> scanLogs = new ArrayList<>();
 
+    @OneToMany(mappedBy = "qrCode", fetch = FetchType.LAZY)
+    @Builder.Default
+    private List<Fruit> fruits = new ArrayList<>();
+
     public QrCodeStatus fire(QrCodeEvent event) {
         if (status == null) {
             throw new IllegalStateException("Cannot fire event " + event + " on null status");

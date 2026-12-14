@@ -100,6 +100,9 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
         if (batch == null) {
             throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
         }
+        if (!principal.hasRole(RoleEnum.ADMIN.name()) && !batch.isOwnedByEngineer(principal.getId())) {
+            throw new PermissionDeniedException(ErrorCode.BATCH_NOT_ASSIGNED);
+        }
         if (isLocked(batch)) {
             throw new ConflictException(ErrorCode.BATCH_LOCKED);
         }
@@ -181,6 +184,14 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
             throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
         }
 
+        boolean engineerOnly = principal.hasRole(RoleEnum.ENGINEER.name())
+                && !principal.hasRole(RoleEnum.ADMIN.name())
+                && !principal.hasRole(RoleEnum.PACKER.name())
+                && !principal.hasRole(RoleEnum.QUALITY_CONTROL.name());
+        if (engineerOnly && !batch.isOwnedByEngineer(principal.getId())) {
+            throw new PermissionDeniedException(ErrorCode.BATCH_NOT_ASSIGNED);
+        }
+
         boolean farmerOnly = principal.hasRole(RoleEnum.FARMER.name())
                 && !principal.hasRole(RoleEnum.ENGINEER.name())
                 && !principal.hasRole(RoleEnum.ADMIN.name())
@@ -248,6 +259,11 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
         requireEngineer(principal);
         BatchTask task = batchTaskService.findById(taskId)
                 .orElseThrow(() -> new EntityNotFoundException(ErrorCode.TASK_NOT_FOUND));
+        if (!principal.hasRole(RoleEnum.ADMIN.name())
+                && task.getBatch() != null
+                && !task.getBatch().isOwnedByEngineer(principal.getId())) {
+            throw new PermissionDeniedException(ErrorCode.BATCH_NOT_ASSIGNED);
+        }
         if (task.getStatus() != TaskStatus.ASSIGNED) {
             throw new ConflictException(ErrorCode.TASK_ALREADY_COMPLETED);
         }

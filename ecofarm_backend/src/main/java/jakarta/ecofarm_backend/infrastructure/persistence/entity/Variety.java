@@ -40,8 +40,29 @@ public class Variety extends BaseEntity {
     @Column(name = "min_brix", precision = 5, scale = 2)
     private BigDecimal minBrix;
 
+    @Column(name = "max_brix", precision = 5, scale = 2)
+    private BigDecimal maxBrix;
+
+    @Column(name = "min_weight", precision = 5, scale = 2)
+    private BigDecimal minWeight;
+
+    @Column(name = "max_weight", precision = 5, scale = 2)
+    private BigDecimal maxWeight;
+
     @Column(name = "min_isolation_days")
     private Integer minIsolationDays;
+
+    @Column(name = "tolerance_min_brix", precision = 5, scale = 2)
+    private BigDecimal toleranceMinBrix;
+
+    @Column(name = "tolerance_max_brix", precision = 5, scale = 2)
+    private BigDecimal toleranceMaxBrix;
+
+    @Column(name = "tolerance_min_weight", precision = 5, scale = 2)
+    private BigDecimal toleranceMinWeight;
+
+    @Column(name = "tolerance_max_weight", precision = 5, scale = 2)
+    private BigDecimal toleranceMaxWeight;
 
     @Transient
     private Long batchCount;

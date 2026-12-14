@@ -1,45 +1,115 @@
 package jakarta.ecofarm_backend.modules.catalog.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import jakarta.ecofarm_backend.common.constant.ValidationConstants;
 import jakarta.validation.constraints.*;
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
 
 import java.math.BigDecimal;
 
+@Builder
 @AllArgsConstructor
 @NoArgsConstructor
 @Getter
 @ToString
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class VarietyRequest {
-    @NotBlank(message = "Variety code must not be blank")
-    @Size(max = 32, message = "Variety code must be at most 32 characters")
+
+    @NotBlank(message = "Variety code is required")
+    @Size(
+            max = ValidationConstants.CATALOG_CODE_MAX_LENGTH,
+            message = "Variety code must be at most 32 characters")
     private String code;
 
-    @NotBlank(message = "Variety name must not be blank")
-    @Size(max = 255, message = "Variety name must be at most 255 characters")
+    @NotBlank(message = "Variety name is required")
+    @Size(
+            max = ValidationConstants.CATALOG_NAME_MAX_LENGTH,
+            message = "Variety name must be at most 128 characters")
     private String name;
 
     private String description;
 
-    @Min(value = 1, message = "Số ngày thu hoạch dự kiến phải lớn hơn 0")
-    @Max(value = 365, message = "Số ngày thu hoạch dự kiến tối đa 365 ngày")
-    private Integer daysPollinationToHarvest;
-
-    @Min(value = 1, message = "Chu kỳ sinh trưởng phải lớn hơn 0")
-    @Max(value = 365, message = "Chu kỳ sinh trưởng tối đa 365 ngày")
+    @Min(value = 1, message = "Growth cycle days must be at least 1")
+    @Max(value = 365, message = "Growth cycle days must be at most 365")
     private Integer growthCycleDays;
 
-    @DecimalMin(value = "0.0", message = "Độ Brix tối thiểu phải lớn hơn hoặc bằng 0")
-    @DecimalMax(value = "30.0", message = "Độ Brix tối đa 30.0")
+    @NotNull(message = "Minimum Brix is required")
+    @DecimalMin(
+            value = ValidationConstants.QC_MIN_BRIX,
+            message = "Minimum Brix must be between 0.0 and 30.0")
+    @DecimalMax(
+            value = ValidationConstants.QC_MAX_BRIX,
+            message = "Minimum Brix must be between 0.0 and 30.0")
     private BigDecimal minBrix;
 
-    @Min(value = 0, message = "Số ngày cách ly phải lớn hơn hoặc bằng 0")
-    @Max(value = 180, message = "Số ngày cách ly tối đa 180 ngày")
+    @NotNull(message = "Maximum Brix is required")
+    @DecimalMin(
+            value = ValidationConstants.QC_MIN_BRIX,
+            message = "Maximum Brix must be between 0.0 and 30.0")
+    @DecimalMax(
+            value = ValidationConstants.QC_MAX_BRIX,
+            message = "Maximum Brix must be between 0.0 and 30.0")
+    private BigDecimal maxBrix;
+
+    @NotNull(message = "Minimum weight is required")
+    @DecimalMin(
+            value = ValidationConstants.QC_MIN_WEIGHT,
+            message = "Minimum weight must be between 0.1 and 10.0 kg")
+    @DecimalMax(
+            value = ValidationConstants.QC_MAX_WEIGHT,
+            message = "Minimum weight must be between 0.1 and 10.0 kg")
+    private BigDecimal minWeight;
+
+    @NotNull(message = "Maximum weight is required")
+    @DecimalMin(
+            value = ValidationConstants.QC_MIN_WEIGHT,
+            message = "Maximum weight must be between 0.1 and 10.0 kg")
+    @DecimalMax(
+            value = ValidationConstants.QC_MAX_WEIGHT,
+            message = "Maximum weight must be between 0.1 and 10.0 kg")
+    private BigDecimal maxWeight;
+
+    @Min(
+            value = ValidationConstants.MIN_ISOLATION_DAYS,
+            message = "Minimum isolation days must be greater than or equal to 0")
+    @Max(value = 180, message = "Minimum isolation days must be at most 180")
     private Integer minIsolationDays;
+
+    @DecimalMin(
+            value = ValidationConstants.QC_MIN_BRIX,
+            message = "Tolerance minimum Brix must be between 0.0 and 30.0")
+    @DecimalMax(
+            value = ValidationConstants.QC_MAX_BRIX,
+            message = "Tolerance minimum Brix must be between 0.0 and 30.0")
+    private BigDecimal toleranceMinBrix;
+
+    @DecimalMin(
+            value = ValidationConstants.QC_MIN_BRIX,
+            message = "Tolerance maximum Brix must be between 0.0 and 30.0")
+    @DecimalMax(
+            value = ValidationConstants.QC_MAX_BRIX,
+            message = "Tolerance maximum Brix must be between 0.0 and 30.0")
+    private BigDecimal toleranceMaxBrix;
+
+    @DecimalMin(
+            value = ValidationConstants.QC_MIN_WEIGHT,
+            message = "Tolerance minimum weight must be between 0.1 and 10.0 kg")
+    @DecimalMax(
+            value = ValidationConstants.QC_MAX_WEIGHT,
+            message = "Tolerance minimum weight must be between 0.1 and 10.0 kg")
+    private BigDecimal toleranceMinWeight;
+
+    @DecimalMin(
+            value = ValidationConstants.QC_MIN_WEIGHT,
+            message = "Tolerance maximum weight must be between 0.1 and 10.0 kg")
+    @DecimalMax(
+            value = ValidationConstants.QC_MAX_WEIGHT,
+            message = "Tolerance maximum weight must be between 0.1 and 10.0 kg")
+    private BigDecimal toleranceMaxWeight;
 
     private Boolean active;
 

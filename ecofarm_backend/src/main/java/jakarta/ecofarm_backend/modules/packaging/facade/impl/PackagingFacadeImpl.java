@@ -221,6 +221,61 @@ public class PackagingFacadeImpl implements PackagingFacade {
 
     @Override
     @Transactional
+    public BaseResponse<ActivateResponse> activateBatchV2(Long batchId, ActivateBatchRequest request, ActorContext actor) {
+        Long actorId = actor != null ? actor.actorId() : null;
+
+        ActivationResult result = packagingService.activateBatchV2(
+                batchId,
+                request.getUnitCount(),
+                request.getWeightKg(),
+                request.getNotes(),
+                request.getVersion(),
+                actorId,
+                request.getPublishPublic());
+
+        auditLogService.persist(buildAuditLog(AuditLogParam.builder()
+                .actorId(actorId)
+                .action("BATCH_ACTIVATE")
+                .entityType("batches")
+                .entityId(batchId)
+                .changes(toJson(result.auditDetail()))
+                .ipAddress(actor != null ? actor.ipAddr() : null)
+                .timestamp(System.currentTimeMillis())
+                .build()));
+
+        PackageResponse pkgResp = PackageResponse.builder()
+                .id(result.pkg().getId())
+                .batchId(result.pkg().getBatch() != null ? result.pkg().getBatch().getId() : null)
+                .packageCode(result.pkg().getPackageCode())
+                .weightKg(result.pkg().getWeightKg())
+                .unitCount(result.pkg().getUnitCount())
+                .notes(result.pkg().getNotes())
+                .packedBy(result.pkg().getPackedBy() != null ? result.pkg().getPackedBy().getId() : null)
+                .packedAt(result.pkg().getPackedAt())
+                .build();
+
+        ActivateResponse response = ActivateResponse.builder()
+                .batchId(batchId)
+                .status(result.batch().getStatus() != null ? result.batch().getStatus().name() : null)
+                .packageInfo(pkgResp)
+                .snapshotId(result.snapshot().getId())
+                .rootHash(result.rootHash())
+                .eventCount(result.eventCount())
+                .statusUrl("/api/v1/block-chain/batches/" + batchId + "/anchor-status")
+                .build();
+
+        return BaseResponse.build(response);
+    }
+
+    @Override
+    public BaseResponse<List<QrLabelResponse>> listQrLabelsV2(Long batchId) {
+        List<QrLabelView> views = packagingService.listQrLabelsV2(batchId);
+        List<QrLabelResponse> responses = views.stream().map(this::mapToQrLabelResponse).toList();
+        return BaseResponse.build(responses);
+    }
+
+    @Override
+    @Transactional
     public BaseResponse<ExtraQrResponse> generateExtraQrCodes(Long batchId, ExtraQrRequest request, ActorContext actor) {
         Long actorId = actor != null ? actor.actorId() : null;
 
