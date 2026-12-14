@@ -414,7 +414,6 @@ const selectBatch = (id: number) => {
   <div>
     <PageHeader
       title="Kiểm định & thu hoạch"
-      subtitle="Đo 5 mẫu quả, đối chiếu tiêu chuẩn VietGAP và chốt kết quả cho lô."
     >
       <template #actions>
         <!-- Nút chốt kết quả nằm ở thanh lưu dính đáy form (luôn trong tầm nhìn),

@@ -227,7 +227,6 @@ const confirmCancel = () => {
   <div>
     <PageHeader
       title="Quản lý phiếu xuất kho"
-      subtitle="Lập phiếu, xuất kho và xác nhận hàng đi đến nơi tiêu thụ."
     >
       <template #actions>
         <BButton v-if="canCreate" variant="primary" @click="openCreate">

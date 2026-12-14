@@ -225,7 +225,6 @@ const modalError = computed(() => formError.value || saveError.value)
   <div>
     <PageHeader
       title="Quản lý giống dưa"
-      subtitle="Mã giống, tên giống, số ngày thu hoạch dự kiến, độ Brix, thời gian cách ly và số lô."
     >
       <template #actions>
         <BButton variant="primary" aria-label="+ Thêm giống" @click="openCreate">
