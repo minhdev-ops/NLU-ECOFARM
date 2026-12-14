@@ -210,9 +210,7 @@ const reconciliationLabel = (result: string) => {
 <template>
   <div class="ef-page">
     <PageHeader
-      title="Quản trị Sổ cái Blockchain"
-      subtitle="Theo dõi kết nối Besu Private (QBFT) & Polygon Amoy, gom Merkle hằng ngày và đối soát tính toàn vẹn."
-      :breadcrumb="['Quản trị', 'Sổ cái Blockchain']"
+      title="Quản trị chuỗi giao dịch"
     >
       <template #actions>
         <div class="d-flex flex-wrap gap-2">
@@ -230,7 +228,7 @@ const reconciliationLabel = (result: string) => {
             :disabled="processingOutbox"
             @click="handleProcessOutbox"
           >
-            {{ processingOutbox ? 'Đang xử lý Outbox...' : 'Xử lý Outbox ngay' }}
+            {{ processingOutbox ? 'Đang xử lý Outbox...' : 'Xử lý Outbox  ' }}
           </BButton>
           <BButton
             variant="primary"
@@ -238,59 +236,13 @@ const reconciliationLabel = (result: string) => {
             :disabled="runningDailyAnchor"
             @click="handleRunDailyAnchor"
           >
-            {{ runningDailyAnchor ? 'Đang gom Merkle...' : 'Gom Merkle & Neo Polygon' }}
+            {{ runningDailyAnchor ? 'Đang gom Merkle...' : 'Gom Merkle và Neo Polygon' }}
           </BButton>
         </div>
       </template>
     </PageHeader>
 
-    <div class="ef-grid-2 mb-3">
-      <div class="ef-panel">
-        <div class="ef-panel__head">
-          <h2 class="ef-panel__title">Hyperledger Besu — Chuỗi riêng tư (Private)</h2>
-          <SoftBadge
-            :label="besuStatus?.connected ? 'Đang kết nối' : 'Chưa kết nối'"
-            :variant="besuStatus?.connected ? 'success' : 'danger'"
-          />
-        </div>
-        <div class="ef-kv">
-          <span>Chain ID</span>
-          <span class="ef-mono">{{ besuStatus?.chainId ?? '—' }}</span>
-        </div>
-        <div class="ef-kv">
-          <span>Block hiện tại</span>
-          <span class="ef-mono">
-            {{ besuStatus?.currentBlockNumber != null ? `#${besuStatus.currentBlockNumber}` : '—' }}
-          </span>
-        </div>
-        <p v-if="besuStatus?.error" class="text-danger small mt-2 mb-0">
-          {{ besuStatus.error }}
-        </p>
-      </div>
 
-      <div class="ef-panel">
-        <div class="ef-panel__head">
-          <h2 class="ef-panel__title">Polygon Amoy — Chuỗi công khai (Public)</h2>
-          <SoftBadge
-            :label="polygonStatus?.connected ? 'Đang kết nối' : 'Chưa kết nối'"
-            :variant="polygonStatus?.connected ? 'success' : 'warning'"
-          />
-        </div>
-        <div class="ef-kv">
-          <span>Chain ID</span>
-          <span class="ef-mono">{{ polygonStatus?.chainId ?? '—' }}</span>
-        </div>
-        <div class="ef-kv">
-          <span>Block hiện tại</span>
-          <span class="ef-mono">
-            {{ polygonStatus?.currentBlockNumber != null ? `#${polygonStatus.currentBlockNumber}` : '—' }}
-          </span>
-        </div>
-        <p v-if="polygonStatus?.error" class="text-danger small mt-2 mb-0">
-          {{ polygonStatus.error }}
-        </p>
-      </div>
-    </div>
 
     <div class="ef-panel">
       <div class="ef-panel__head d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -331,12 +283,11 @@ const reconciliationLabel = (result: string) => {
             <thead>
               <tr>
                 <th>ID</th>
-                <th>Mạng chuỗi</th>
+                <th>Mạng</th>
                 <th>Trạng thái</th>
                 <th>Block</th>
                 <th>TxHash</th>
                 <th>Thời điểm xác nhận</th>
-                <th class="text-end">Thao tác</th>
               </tr>
             </thead>
             <tbody>
@@ -378,7 +329,6 @@ const reconciliationLabel = (result: string) => {
                   >
                     {{ retryingId === row.id ? 'Đang xếp hàng...' : 'Thử lại' }}
                   </BButton>
-                  <span v-else class="text-muted small">—</span>
                 </td>
               </tr>
             </tbody>
@@ -402,9 +352,9 @@ const reconciliationLabel = (result: string) => {
             <thead>
               <tr>
                 <th>Mã lô</th>
-                <th>DB Merkle Root</th>
-                <th>Besu Private Root</th>
-                <th>Polygon Public Root</th>
+                <th>Merkle Root</th>
+                <th>Private Chain</th>
+                <th>Public Chain</th>
                 <th>Kết quả</th>
               </tr>
             </thead>
