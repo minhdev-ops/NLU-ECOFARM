@@ -222,8 +222,11 @@ const resetFilter = () => {
 
 const formatArea = (value: number | null) =>
   value == null ? '—' : `${value.toLocaleString('vi-VN')} m²`
+const isNum = (v: number | null): v is number => v != null && Number.isFinite(v)
+const hasGps = (row: Greenhouse) => isNum(row.gpsLat) && isNum(row.gpsLng)
 const formatGps = (row: Greenhouse) =>
-  row.gpsLat != null && row.gpsLng != null ? `${row.gpsLat}, ${row.gpsLng}` : null
+  hasGps(row) ? `${row.gpsLat}, ${row.gpsLng}` : '—'
+const mapsUrl = (row: Greenhouse) => `https://www.google.com/maps/search/?api=1&query=${row.gpsLat},${row.gpsLng}`
 const codeLocked = computed(() => Boolean(editing.value && (editing.value.batchCount ?? 0) > 0 && editing.value.code))
 const modalError = computed(() => formError.value || saveError.value)
 </script>
@@ -330,8 +333,13 @@ const modalError = computed(() => formError.value || saveError.value)
               <td class="ef-mono fw-semibold">{{ row.code || '—' }}</td>
               <td class="ef-cell-strong">{{ row.name }}</td>
               <td class="text-body-secondary">
-                <div>{{ row.location || '—' }}</div>
-                <div v-if="formatGps(row)" class="small ef-mono text-body-tertiary">{{ formatGps(row) }}</div>
+                <div v-if="hasGps(row)">
+                  <a :href="mapsUrl(row)" target="_blank" rel="noopener noreferrer" :title="`GPS: ${formatGps(row)}`">
+                    <FontAwesomeIcon icon="location-dot" />
+                    {{ row.location || 'Xem trên Google Maps' }}
+                  </a>
+                </div>
+                <div v-else>{{ row.location || '—' }}</div>
               </td>
               <td class="ef-cell-num">{{ formatArea(row.areaSqm) }}</td>
               <td class="ef-cell-num">{{ row.batchCount ?? 0 }}</td>
@@ -389,9 +397,13 @@ const modalError = computed(() => formError.value || saveError.value)
           <div class="ef-mcard__head">
             <div class="ef-mcard__id">
               <span class="ef-mcard__code">{{ row.code || '—' }} · {{ row.name }}</span>
-              <span v-if="row.location || formatGps(row)" class="ef-mcard__sub">
-                {{ [row.location, formatGps(row)].filter(Boolean).join(' · ') }}
+              <span v-if="hasGps(row)" class="ef-mcard__sub">
+                <a :href="mapsUrl(row)" target="_blank" rel="noopener noreferrer" :title="`GPS: ${formatGps(row)}`">
+                  <FontAwesomeIcon icon="location-dot" />
+                  {{ row.location || 'Xem trên Google Maps' }}
+                </a>
               </span>
+              <span v-else-if="row.location" class="ef-mcard__sub">{{ row.location }}</span>
             </div>
             <SoftBadge
               :variant="badgeVariant[row.status]"

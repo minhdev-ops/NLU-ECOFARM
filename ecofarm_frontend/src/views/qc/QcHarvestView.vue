@@ -33,7 +33,7 @@ const router = useRouter()
 const userStore = useUserStore()
 
 const roles = computed(() => userStore.user?.role ?? [])
-const canReviewQc = computed(() => roles.value.includes('ADMIN') || roles.value.includes('ENGINEER') || roles.value.includes('QUALITY_CONTROL'))
+const canReviewQc = computed(() => roles.value.includes('ADMIN') || roles.value.includes('ENGINEER'))
 
 // Batch selection
 const selectedBatchId = ref<number | null>(null)
@@ -862,7 +862,7 @@ const selectBatch = (id: number) => {
               </div>
             </section>
 
-            <section class="ef-panel">
+            <section v-if="canReviewQc" class="ef-panel">
               <div class="ef-panel__head">
                 <h2 class="ef-panel__title">Kết luận của kỹ sư</h2>
               </div>
@@ -944,6 +944,7 @@ const selectBatch = (id: number) => {
             <FontAwesomeIcon icon="chevron-up" aria-hidden="true" /> Nhập liệu
           </BButton>
           <BButton
+            v-if="canReviewQc"
             variant="primary"
             :disabled="recordQcMutation.isPending.value"
             @click="isFormReady ? handleSubmitQc() : scrollToSamples()"

@@ -46,8 +46,7 @@ import java.util.Set;
 public class BatchTaskFacadeImpl implements BatchTaskFacade {
 
     private static final Set<EventType> QC_TASK_TYPES = EnumSet.of(
-            EventType.START_SAMPLE_TESTING,
-            EventType.HARVEST
+            EventType.START_SAMPLE_TESTING
     );
     private static final Set<EventType> FARMER_TASK_TYPES = EnumSet.of(
             EventType.SOWING,

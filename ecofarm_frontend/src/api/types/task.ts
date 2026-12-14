@@ -37,7 +37,7 @@ export const FARMER_TASK_TYPES: TaskType[] = [
   'NOTE',
 ]
 
-export const QC_TASK_TYPES: TaskType[] = ['START_SAMPLE_TESTING', 'HARVEST']
+export const QC_TASK_TYPES: TaskType[] = ['START_SAMPLE_TESTING']
 
 export interface BatchTask {
   id: number
