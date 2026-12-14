@@ -30,6 +30,9 @@ public class PageCriteria extends BaseCriteria {
     @Positive
     private Long mineUserId;
 
+    @Positive
+    private Long ownerEngineerId;
+
     @QueryParam("mine")
     private Boolean mine;
 
@@ -51,6 +54,10 @@ public class PageCriteria extends BaseCriteria {
 
     public Optional<Long> getMineUserFilter() {
         return Optional.ofNullable(mineUserId);
+    }
+
+    public Optional<Long> getOwnerEngineerFilter() {
+        return Optional.ofNullable(ownerEngineerId);
     }
 
     public Optional<Long> getLastIndexFilter() {

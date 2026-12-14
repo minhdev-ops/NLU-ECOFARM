@@ -50,6 +50,9 @@ export const catalogService = {
   listVarieties: (params: VarietyQuery = {}) =>
     unwrap(axios.get<ApiResponse<CursorPageResponse<Variety>>>(`${API_V1}/varieties`, { params })),
 
+  getVariety: (id: number) =>
+    unwrap(axios.get<ApiResponse<Variety>>(`${API_V1}/varieties/${id}`)),
+
   countVarieties: (params: VarietyQuery = {}) =>
     unwrap(axios.get<ApiResponse<number>>(`${API_V1}/varieties/statistics`, { params })),
 

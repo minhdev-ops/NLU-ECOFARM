@@ -386,10 +386,23 @@ const greenhouseOptionItems = computed(() =>
 
 const varietyOptionItems = computed(() =>
   varietyOptions.value.map((item) => {
-    const days = item.daysPollinationToHarvest ?? item.growthCycleDays
+    const days = item.growthCycleDays
+    const brixLabel =
+      item.minBrix != null && item.maxBrix != null
+        ? `Brix ${item.minBrix}–${item.maxBrix}°`
+        : item.minBrix != null
+          ? `Brix ≥ ${item.minBrix}°`
+          : null
+    const weightLabel =
+      item.minWeight != null && item.maxWeight != null
+        ? `${item.minWeight}–${item.maxWeight} kg`
+        : item.minWeight != null
+          ? `≥ ${item.minWeight} kg`
+          : null
     const parts = [
       days ? `${days} ngày` : null,
-      item.minBrix != null ? `Brix ≥ ${item.minBrix}°` : null,
+      brixLabel,
+      weightLabel,
       item.minIsolationDays != null ? `Cách ly ${item.minIsolationDays} ngày` : null,
     ].filter(Boolean)
     return {
@@ -780,11 +793,17 @@ onMounted(reload)
             :options="varietyOptionItems"
           />
           <p v-if="selectedVariety" class="ef-help">
-            <template v-if="selectedVariety.daysPollinationToHarvest ?? selectedVariety.growthCycleDays">
-              Thu hoạch dự kiến: {{ selectedVariety.daysPollinationToHarvest ?? selectedVariety.growthCycleDays }} ngày
+            <template v-if="selectedVariety.growthCycleDays">
+              Chu kỳ sinh trưởng: {{ selectedVariety.growthCycleDays }} ngày
             </template>
-            <template v-if="selectedVariety.minBrix != null">
+            <template v-if="selectedVariety.minBrix != null && selectedVariety.maxBrix != null">
+              · Độ Brix: {{ selectedVariety.minBrix }}–{{ selectedVariety.maxBrix }}°Bx
+            </template>
+            <template v-else-if="selectedVariety.minBrix != null">
               · Độ Brix tối thiểu: {{ selectedVariety.minBrix }}°Bx
+            </template>
+            <template v-if="selectedVariety.minWeight != null && selectedVariety.maxWeight != null">
+              · Khối lượng: {{ selectedVariety.minWeight }}–{{ selectedVariety.maxWeight }} kg
             </template>
             <template v-if="selectedVariety.minIsolationDays != null">
               · Cách ly tối thiểu: {{ selectedVariety.minIsolationDays }} ngày

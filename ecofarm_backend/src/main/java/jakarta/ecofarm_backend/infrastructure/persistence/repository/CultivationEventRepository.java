@@ -25,6 +25,8 @@ public interface CultivationEventRepository {
 
     Long countReviewPage(Long greenhouseId, EventReviewStatus reviewStatus, Long excludeRecordedById);
 
+    Long countReviewPage(Long greenhouseId, EventReviewStatus reviewStatus, Long excludeRecordedById, Long ownerEngineerId);
+
     CultivationEvent save(CultivationEvent event);
 
     Optional<CultivationEvent> findById(Long id);

@@ -6,5 +6,8 @@
         http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
 
     <include file="db/changes/001-init-schema.sql" relativeToChangelogFile="false"/>
+    <include file="db/changes/002-create-fruits-table.sql" relativeToChangelogFile="false"/>
+    <include file="db/changes/003-add-variety-qc-thresholds.sql" relativeToChangelogFile="false"/>
+    <include file="db/changes/004-add-batch-assigned-engineer.sql" relativeToChangelogFile="false"/>
 
 </databaseChangeLog>

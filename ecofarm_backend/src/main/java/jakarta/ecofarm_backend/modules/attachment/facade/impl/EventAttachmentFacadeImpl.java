@@ -142,8 +142,17 @@ public class EventAttachmentFacadeImpl implements EventAttachmentFacade {
             throw new PermissionDeniedException(ErrorCode.PERMISSION_DENIED);
         }
         if (principal.hasRole(RoleEnum.ADMIN.name())
-                || principal.hasRole(RoleEnum.ENGINEER.name())
                 || principal.hasRole(RoleEnum.QUALITY_CONTROL.name())) {
+            return;
+        }
+        if (principal.hasRole(RoleEnum.ENGINEER.name())) {
+            var batch = batchService.findById(batchId);
+            if (batch == null) {
+                throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
+            }
+            if (!batch.isOwnedByEngineer(principal.getId())) {
+                throw new PermissionDeniedException(ErrorCode.BATCH_NOT_ASSIGNED);
+            }
             return;
         }
         boolean isUserAssignedBatch = batchService.isAssigned(batchId, principal.getId());
