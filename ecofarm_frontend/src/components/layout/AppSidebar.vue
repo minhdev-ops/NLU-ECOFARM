@@ -143,11 +143,10 @@ const navigate = (name: string) => {
       <div class="ef-sidebar__header">
         <RouterLink :to="{ name: 'dashboard' }" class="ef-brand" @click="closeSidebar">
           <span class="ef-brand__mark" aria-hidden="true">
-            <img src="@/assets/logo.svg" alt="" width="32" height="28" />
+            <img src="@/assets/logo.png" alt="" width="40" height="40" />
           </span>
           <div class="ef-brand__text">
             <span class="ef-brand__title">EcoFarm</span>
-            <span class="ef-brand__subtitle">Truy xuất nguồn gốc</span>
           </div>
         </RouterLink>
 

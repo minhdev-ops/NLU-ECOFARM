@@ -113,7 +113,7 @@ const statCards = computed(() => [
   {
     label: 'Sắp hết hạn',
     value: totalExpiring.value,
-    hint: `Trong ${windowDays.value} ngày tới`,
+    hint: `Trong 30 ngày tới`,
     warn: totalExpiring.value > 0,
     icon: 'triangle-exclamation',
     to: 'certificates',
@@ -123,10 +123,10 @@ const statCards = computed(() => [
 /** Lối tắt tới các việc hay làm nhất — lấp khoảng trống của dashboard và
  *  giúp người dùng vào đúng việc trong một cú bấm. */
 const quickActions = [
-  { label: 'Duyệt nhật ký canh tác', hint: 'Xác nhận sự kiện trước khi neo chuỗi', icon: 'list-check', to: 'event-review', tone: 'tech' },
-  { label: 'Kiểm định & thu hoạch', hint: 'Đo mẫu, chốt kết quả QC cho lô', icon: 'clipboard-check', to: 'qc-harvest', tone: 'agri' },
-  { label: 'Kích hoạt & in tem QR', hint: 'Chốt dữ liệu, neo Merkle, in tem', icon: 'qrcode', to: 'batch-activation', tone: 'tech' },
-  { label: 'Phiếu xuất kho', hint: 'Lập phiếu và xác nhận hàng đi', icon: 'truck', to: 'shipments', tone: 'agri' },
+  { label: 'Duyệt nhật ký canh tác', icon: 'list-check', to: 'event-review', tone: 'tech' },
+  { label: 'Kiểm định & thu hoạch', icon: 'clipboard-check', to: 'qc-harvest', tone: 'agri' },
+  { label: 'Kích hoạt & in tem QR', icon: 'qrcode', to: 'batch-activation', tone: 'tech' },
+  { label: 'Phiếu xuất kho', icon: 'truck', to: 'shipments', tone: 'agri' },
 ]
 
 const applyFilter = () => {
@@ -144,7 +144,6 @@ const resetFilter = () => {
   <div>
     <PageHeader
       title="Tổng quan hệ thống EcoFarm"
-      subtitle="Tình trạng danh mục và chứng nhận của nông trại."
     >
       <template #actions>
         <BButton variant="outline-secondary" :disabled="statsLoading" @click="refreshAll">
@@ -193,7 +192,6 @@ const resetFilter = () => {
         </span>
         <span class="ef-quick-card__text">
           <span class="ef-quick-card__label">{{ item.label }}</span>
-          <span class="ef-quick-card__hint">{{ item.hint }}</span>
         </span>
         <FontAwesomeIcon icon="chevron-right" class="ef-quick-card__chevron" aria-hidden="true" />
       </RouterLink>
@@ -203,9 +201,6 @@ const resetFilter = () => {
       <div class="ef-panel__head">
         <div>
           <h2 class="ef-panel__title">Chứng nhận sắp hết hạn</h2>
-          <p class="ef-panel__sub">
-            Chứng nhận hết hạn trong {{ windowDays }} ngày tới cần gia hạn.
-          </p>
         </div>
 
         <div class="d-flex flex-wrap align-items-center gap-2">
