@@ -177,11 +177,6 @@ const sortValueFor = (row: Batch, key: BatchSortKey): unknown => {
 const { data: batchTotal } = useBatchCountQuery()
 const systemTotal = computed(() => batchTotal.value ?? focus.value.total)
 const totalIsSystem = computed(() => typeof batchTotal.value === 'number')
-const leadHint = computed(() =>
-  totalIsSystem.value
-    ? `Trong trang này: ${focus.value.open}/${focus.value.total} lô chưa kích hoạt tem.`
-    : `${focus.value.open}/${focus.value.total} lô đã tải chưa kích hoạt tem.`,
-)
 
 const focus = computed(() => {
   const list = loadedRows.value
@@ -463,7 +458,6 @@ onMounted(reload)
   <div>
     <PageHeader
       title="Quản lý lô dưa"
-      subtitle="Theo dõi vòng đời từng lô: canh tác, kiểm định, neo chuỗi và kích hoạt tem."
     >
       <template #actions>
         <BButton v-if="canManage" variant="primary" @click="openCreate">
@@ -476,10 +470,9 @@ onMounted(reload)
     <EfFocusStrip
       lead-label="Lô dưa (toàn hệ thống)"
       :lead-value="systemTotal"
-      :lead-hint="leadHint"
       :tone="focus.open > 0 ? 'agri' : 'tech'"
       :items="[
-        { label: 'Bản nháp', value: focus.draft, tone: 'muted' },
+        { label: 'Lô mới', value: focus.draft, tone: 'muted' },
         { label: 'Đang canh tác', value: focus.cultivating },
         { label: 'Kiểm định / Thu hoạch', value: focus.testingOrHarvested, tone: focus.testingOrHarvested > 0 ? 'warn' : 'muted' },
         { label: 'Đã kích hoạt tem', value: focus.active, tone: 'ok' },
@@ -814,9 +807,8 @@ onMounted(reload)
           <BFormTextarea id="new-notes" v-model="form.notes" rows="2" placeholder="Ghi chú thêm (tuỳ chọn)" />
         </div>
         <div>
-          <label class="form-label" for="new-code">Mã lô (dự kiến)</label>
+          <label class="form-label" for="new-code">Mã lô</label>
           <BFormInput id="new-code" :model-value="codePreview" readonly />
-          <p class="ef-help">Mã chính thức do hệ thống cấp sau khi lưu.</p>
         </div>
       </form>
       <template #footer>

@@ -99,6 +99,8 @@ const onComplete = (input: CompleteTaskInput) => {
 
 const cancelTarget = ref<BatchTask | null>(null)
 const cancelReason = ref('')
+const cancelReasonInput = ref<HTMLTextAreaElement | null>(null)
+const focusCancelReason = () => cancelReasonInput.value?.focus()
 const cancelOpen = computed({
   get: () => cancelTarget.value !== null,
   set: (open) => {
@@ -224,6 +226,7 @@ defineExpose({ openCreate })
       :ok-disabled="!cancelReason.trim()"
       centered
       @ok.prevent="confirmCancel"
+      @shown="focusCancelReason"
     >
       <p class="small mb-2">
         Công việc: <strong>{{ cancelTarget ? typeLabel(cancelTarget.taskType) : '' }}</strong>
@@ -235,6 +238,7 @@ defineExpose({ openCreate })
         class="form-control"
         rows="3"
         placeholder="Nhập lý do hủy công việc"
+        ref="cancelReasonInput"
       />
     </BModal>
   </div>
