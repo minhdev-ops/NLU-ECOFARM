@@ -140,19 +140,20 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
                     upsertAnchor(snapshot, BlockchainChainUtil.publicChainName(config), polygonTxHash, polygonBlock);
                 }
             } else if (target == OutboxTarget.BOTH) {
-                try {
-                    if (config != null && config.getPublicRpcEndpoint() != null && !config.getPublicRpcEndpoint().isBlank()) {
-                        String polygonData = preparePolygonAnchorData(event, rawPayload, payload, snapshot);
+                if (config != null && config.getPublicRpcEndpoint() != null && !config.getPublicRpcEndpoint().isBlank()) {
+                    String polygonData = preparePolygonAnchorData(event, rawPayload, payload, snapshot);
+                    try {
                         String polygonTxHash = polygonClient.sendTransaction(polygonData);
                         long polygonBlock = polygonClient.getCurrentBlockNumber();
                         if (snapshot != null) {
                             upsertAnchor(snapshot, BlockchainChainUtil.publicChainName(config), polygonTxHash, polygonBlock);
                         }
-                    }
-                } catch (Exception polyEx) {
-                    System.err.println("Polygon anchoring warning (non-fatal): " + polyEx.getMessage());
-                    if (snapshot != null && snapshot.getId() != null) {
-                        markChainAnchorFailed(snapshot.getId(), true);
+                    } catch (Exception polyEx) {
+                        System.err.println("Polygon anchoring warning (queued for PUBLIC retry): " + polyEx.getMessage());
+                        boolean queued = enqueuePublicRetry(event, polygonData);
+                        if (!queued && snapshot != null && snapshot.getId() != null) {
+                            markChainAnchorFailed(snapshot.getId(), true);
+                        }
                     }
                 }
             }
@@ -171,6 +172,31 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
             }
         } catch (Exception e) {
             handleFailure(event, e);
+        }
+    }
+
+    private boolean enqueuePublicRetry(OutboxEvent sourceEvent, String polygonData) {
+        if (outboxEventService == null || sourceEvent == null || sourceEvent.getBatchIdHash() == null) {
+            return false;
+        }
+        try {
+            if (!outboxEventService.existsPendingByBatchIdHashAndRange(
+                    sourceEvent.getBatchIdHash(), 0, 0, OutboxTarget.PUBLIC)) {
+                int nextSeq = outboxEventService.findNextSeqByBatchIdHash(sourceEvent.getBatchIdHash());
+                OutboxEvent retryOutbox = OutboxEvent.builder()
+                        .batchIdHash(sourceEvent.getBatchIdHash())
+                        .seq(nextSeq)
+                        .targetChain(OutboxTarget.PUBLIC)
+                        .payload(polygonData)
+                        .status(OutboxEvent.OutboxStatus.PENDING)
+                        .retryCount(0)
+                        .build();
+                outboxEventService.persist(retryOutbox);
+            }
+            return true;
+        } catch (Exception ex) {
+            System.err.println("Failed to enqueue PUBLIC retry outbox: " + ex.getMessage());
+            return false;
         }
     }
 

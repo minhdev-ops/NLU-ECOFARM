@@ -37,6 +37,7 @@ public class PolygonClient implements BlockchainClient {
 
     private volatile Web3j web3j;
     private volatile Credentials credentials;
+    private final Object txSendLock = new Object();
 
     public PolygonClient() {
     }
@@ -79,23 +80,26 @@ public class PolygonClient implements BlockchainClient {
             return sendToContract(contractAddress, encoded, 300_000L, "public");
         }
         byte[] payload = hexOrUtf8(data);
-        EthGetTransactionCount nonceResp = web3j.ethGetTransactionCount(credentials.getAddress(), DefaultBlockParameterName.PENDING).send();
-        if (nonceResp.hasError()) {
-            throw new RuntimeException("Polygon eth_getTransactionCount error: " + nonceResp.getError().getMessage());
-        }
-        long nonce = nonceResp.getTransactionCount().longValueExact();
-        BigInteger gasPrice = fetchGasPrice();
-        BigInteger gasLimit = calculateRawGasLimit(payload);
-        RawTransaction raw = RawTransaction.createTransaction(BigInteger.valueOf(nonce), gasPrice, gasLimit, credentials.getAddress(), BigInteger.ZERO, Numeric.toHexString(payload));
+        String txHash;
+        synchronized (txSendLock) {
+            EthGetTransactionCount nonceResp = web3j.ethGetTransactionCount(credentials.getAddress(), DefaultBlockParameterName.PENDING).send();
+            if (nonceResp.hasError()) {
+                throw new RuntimeException("Polygon eth_getTransactionCount error: " + nonceResp.getError().getMessage());
+            }
+            long nonce = nonceResp.getTransactionCount().longValueExact();
+            BigInteger gasPrice = fetchGasPrice();
+            BigInteger gasLimit = calculateRawGasLimit(payload);
+            RawTransaction raw = RawTransaction.createTransaction(BigInteger.valueOf(nonce), gasPrice, gasLimit, credentials.getAddress(), BigInteger.ZERO, Numeric.toHexString(payload));
 
-        long chainId = config.getPublicChainId().longValue();
-        byte[] signed = TransactionEncoder.signMessage(raw, chainId, credentials);
+            long chainId = config.getPublicChainId().longValue();
+            byte[] signed = TransactionEncoder.signMessage(raw, chainId, credentials);
 
-        EthSendTransaction resp = web3j.ethSendRawTransaction(Numeric.toHexString(signed)).send();
-        if (resp.hasError()) {
-            throw new RuntimeException("Polygon eth_sendRawTransaction error: " + resp.getError().getMessage());
+            EthSendTransaction resp = web3j.ethSendRawTransaction(Numeric.toHexString(signed)).send();
+            if (resp.hasError()) {
+                throw new RuntimeException("Polygon eth_sendRawTransaction error: " + resp.getError().getMessage());
+            }
+            txHash = resp.getTransactionHash();
         }
-        String txHash = resp.getTransactionHash();
         if (txHash == null || txHash.isEmpty()) {
             throw new RuntimeException("Polygon eth_sendRawTransaction returned no hash");
         }
@@ -200,24 +204,27 @@ public class PolygonClient implements BlockchainClient {
     }
 
     private String sendToContract(String contractAddress, String encodedData, long gasLimit, String type) throws Exception {
-        EthGetTransactionCount nonceResp = web3j.ethGetTransactionCount(credentials.getAddress(), DefaultBlockParameterName.PENDING).send();
-        if (nonceResp.hasError()) {
-            throw new RuntimeException(type + " eth_getTransactionCount error: " + nonceResp.getError().getMessage());
-        }
-        long nonce = nonceResp.getTransactionCount().longValueExact();
-        BigInteger gasPrice = fetchGasPrice();
-        RawTransaction raw = RawTransaction.createTransaction(
-                BigInteger.valueOf(nonce), gasPrice, BigInteger.valueOf(gasLimit),
-                contractAddress, BigInteger.ZERO, encodedData);
+        String txHash;
+        synchronized (txSendLock) {
+            EthGetTransactionCount nonceResp = web3j.ethGetTransactionCount(credentials.getAddress(), DefaultBlockParameterName.PENDING).send();
+            if (nonceResp.hasError()) {
+                throw new RuntimeException(type + " eth_getTransactionCount error: " + nonceResp.getError().getMessage());
+            }
+            long nonce = nonceResp.getTransactionCount().longValueExact();
+            BigInteger gasPrice = fetchGasPrice();
+            RawTransaction raw = RawTransaction.createTransaction(
+                    BigInteger.valueOf(nonce), gasPrice, BigInteger.valueOf(gasLimit),
+                    contractAddress, BigInteger.ZERO, encodedData);
 
-        long chainId = config.getPublicChainId().longValue();
-        byte[] signed = TransactionEncoder.signMessage(raw, chainId, credentials);
+            long chainId = config.getPublicChainId().longValue();
+            byte[] signed = TransactionEncoder.signMessage(raw, chainId, credentials);
 
-        EthSendTransaction resp = web3j.ethSendRawTransaction(Numeric.toHexString(signed)).send();
-        if (resp.hasError()) {
-            throw new RuntimeException(type + " eth_sendRawTransaction error: " + resp.getError().getMessage());
+            EthSendTransaction resp = web3j.ethSendRawTransaction(Numeric.toHexString(signed)).send();
+            if (resp.hasError()) {
+                throw new RuntimeException(type + " eth_sendRawTransaction error: " + resp.getError().getMessage());
+            }
+            txHash = resp.getTransactionHash();
         }
-        String txHash = resp.getTransactionHash();
         if (txHash == null || txHash.isEmpty()) {
             throw new RuntimeException(type + " eth_sendRawTransaction returned no hash");
         }
