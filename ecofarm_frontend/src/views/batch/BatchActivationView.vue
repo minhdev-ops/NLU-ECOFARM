@@ -713,7 +713,6 @@ const downloadFile = (blob: Blob, filename: string) => {
   <div>
     <PageHeader
       title="Kích hoạt lô & In tem"
-      subtitle="Chốt dữ liệu lô, neo Merkle root lên chuỗi và phát hành tem QR."
     >
       <template #actions>
         <BButton variant="outline-secondary" size="sm" @click="showVietGapModal = true">
@@ -923,7 +922,7 @@ const downloadFile = (blob: Blob, filename: string) => {
         <div class="ef-callout ef-callout--danger mt-4">
           <div class="ef-callout__title">
             <FontAwesomeIcon icon="triangle-exclamation" aria-hidden="true" />
-            Cảnh báo bất biến dữ liệu (FR-BAT-007)
+            Cảnh báo bất biến dữ liệu
           </div>
           <p class="mb-0">
             Khi xác nhận, trạng thái lô chuyển sang <strong>ANCHORING/ACTIVE</strong>. Hệ thống

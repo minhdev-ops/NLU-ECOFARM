@@ -337,7 +337,6 @@ onMounted(() => store.reset())
   <div>
     <PageHeader
       title="Duyệt nhật ký"
-      subtitle="Xác nhận hoặc từ chối từng sự kiện canh tác trước khi nhật ký được neo chuỗi."
     >
       <template #actions>
         <!-- Số sự kiện chờ duyệt đã nằm ở dải điểm nhấn bên dưới; badge ở đây là lặp lại. -->
@@ -358,29 +357,6 @@ onMounted(() => store.reset())
 
     <EfFilterPanel :active="hasUserFilters" @reset="clearFilters">
       <section class="review-toolbar" aria-label="Bộ lọc danh sách sự kiện">
-        <div class="review-toolbar__types" role="group" aria-label="Lọc theo loại sự kiện">
-          <button
-            type="button"
-            class="review-chip"
-            :class="{ 'is-active': typeFilter === '' }"
-            :aria-pressed="typeFilter === ''"
-            @click="setType('')"
-          >
-            Tất cả
-          </button>
-          <button
-            v-for="[value, label] in typeOptions"
-            :key="value"
-            type="button"
-            class="review-chip"
-            :class="{ 'is-active': typeFilter === value }"
-            :aria-pressed="typeFilter === value"
-            @click="setType(value)"
-          >
-            {{ label }}
-          </button>
-        </div>
-
         <div class="review-toolbar__fields">
           <div>
             <span class="ef-label d-block">Từ ngày</span>
