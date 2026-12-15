@@ -47,6 +47,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
@@ -139,7 +140,8 @@ public class AuthFacadeImpl implements AuthFacade {
         }
 
         long now = System.currentTimeMillis();
-        String accessToken = jwtService.generateAccessToken(email);
+        List<String> roleNames = extractRoleNames(user);
+        String accessToken = jwtService.generateAccessToken(user.getId(), email, roleNames);
         String refreshToken = jwtService.generateRefreshToken(email);
 
         refreshTokenService.save(RefreshToken.builder()
@@ -197,7 +199,8 @@ public class AuthFacadeImpl implements AuthFacade {
             throw new JwtInvalidException(ErrorCode.JWT_INVALID);
         }
 
-        String newAccessToken = jwtService.generateAccessToken(email);
+        List<String> roleNames = extractRoleNames(user);
+        String newAccessToken = jwtService.generateAccessToken(user.getId(), email, roleNames);
         String newRefreshToken = jwtService.generateRefreshToken(email);
         String newHash = sha256Hex(newRefreshToken);
 
@@ -443,6 +446,16 @@ public class AuthFacadeImpl implements AuthFacade {
         return Arrays.stream(requestCookies)
                 .filter(c -> name.equals(c.getName()))
                 .findFirst();
+    }
+
+    private static List<String> extractRoleNames(User user) {
+        if (user == null || user.getRoles() == null) {
+            return List.of();
+        }
+        return user.getRoles().stream()
+                .filter(role -> role != null && role.getRoleName() != null)
+                .map(role -> role.getRoleName().name())
+                .toList();
     }
 
     private static String normalizeEmail(String email) {

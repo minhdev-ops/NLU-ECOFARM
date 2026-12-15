@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query'
 import { authService } from '@/api/services'
 import { useUserStore } from '@/stores'
-import { homeFor } from '@/router/router'
+import { homeFor, isPublicUserOnly } from '@/router/router'
 import { clearSessionHint, markSession } from '@/utils/session'
 import { useRoute, useRouter } from 'vue-router'
 import type { ChangePasswordRequest, ForgotPasswordRequest, LoginRequest, ProfileResponse, RegisterRequest, ResendActivationRequest } from '@/api/types/auth'
@@ -20,6 +20,10 @@ export const useLoginMutation = () => {
       return profile.data.data
     },
     onSuccess: (user) => {
+      if (isPublicUserOnly(user)) {
+        router.push({ name: homeFor(user) })
+        return
+      }
       // Chỉ chấp nhận đường dẫn nội bộ — tránh lợi dụng ?redirect để đưa
       // người dùng tới một trang ngoài sau khi đăng nhập.
       const redirect = route.query.redirect

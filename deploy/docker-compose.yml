@@ -1,0 +1,78 @@
+name: ecofarm
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: ecofarm-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${ECOFARM_DB_NAME:-ecofarm_db}
+      POSTGRES_USER: ${ECOFARM_DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${ECOFARM_DB_PASSWORD:?ECOFARM_DB_PASSWORD phai duoc set trong .env}
+    volumes:
+      - ./postgres/data:/var/lib/postgresql/data
+    networks:
+      - ecofarm
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${ECOFARM_DB_USER:-postgres} -d ${ECOFARM_DB_NAME:-ecofarm_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  backend:
+    build:
+      context: ..
+      dockerfile: deploy/backend/Dockerfile
+    image: ecofarm-backend:latest
+    container_name: ecofarm-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ECOFARM_DB_HOST: db
+      ECOFARM_DB_PORT: "5432"
+      ECOFARM_DB_NAME: ${ECOFARM_DB_NAME:-ecofarm_db}
+      ECOFARM_DB_USER: ${ECOFARM_DB_USER:-postgres}
+      ECOFARM_DB_PASSWORD: ${ECOFARM_DB_PASSWORD:?ECOFARM_DB_PASSWORD phai duoc set trong .env}
+      # Bật profile prod để cookie dùng SameSite=None + Secure (site chạy sau HTTPS)
+      MP_CONFIG_PROFILE: prod
+      # Khoá ký tem QR (Ed25519). Sinh bằng openssl, xem deploy/README hoặc scripts/gen-qr-key.sh
+      QR_SIGNING_KID: ${QR_SIGNING_KID:-qr-prod-01}
+      QR_SIGNING_PRIVATE_KEY_B64: ${QR_SIGNING_PRIVATE_KEY_B64:?QR_SIGNING_PRIVATE_KEY_B64 phai duoc set trong .env}
+      QR_SIGNING_PUBLIC_KEY_B64: ${QR_SIGNING_PUBLIC_KEY_B64:?QR_SIGNING_PUBLIC_KEY_B64 phai duoc set trong .env}
+      MAIL_USERNAME: ${ECOFARM_MAIL_USERNAME:?ECOFARM_MAIL_USERNAME phai duoc set trong .env}
+      MAIL_PASSWORD: ${ECOFARM_MAIL_PASSWORD:?ECOFARM_MAIL_PASSWORD phai duoc set trong .env}
+      MAIL_FROM: ${ECOFARM_MAIL_FROM:?ECOFARM_MAIL_FROM phai duoc set trong .env}
+      # Besu private chain (Coolify env: BLOCKCHAIN_RPC_URL, PRIVATE_ACCOUNT_KEY)
+      PRIVATE_RPC_ENDPOINT: ${BLOCKCHAIN_RPC_URL:-http://localhost:8545}
+      PRIVATE_ACCOUNT_KEY: ${PRIVATE_ACCOUNT_KEY:-}
+      PRIVATE_GAS_PRICE: ${PRIVATE_GAS_PRICE:-0}
+      PRIVATE_NETWORK_ID: ${PRIVATE_NETWORK_ID:-1337}
+      JAVA_OPTS: >-
+        -Xms512m -Xmx1024m
+        -Djwt.secret=${ECOFARM_JWT_SECRET:?ECOFARM_JWT_SECRET phai duoc set trong .env}
+        -Ddb.url=jdbc:postgresql://db:5432/${ECOFARM_DB_NAME:-ecofarm_db}
+        -Ddb.username=${ECOFARM_DB_USER:-postgres}
+        -Ddb.password=${ECOFARM_DB_PASSWORD}
+        -Dnlu.eco.farm.frontend.base.url=https://ecofarm.aguphy.id.vn
+        -Dnlu.eco.farm.frontend.successfully.url=https://ecofarm.aguphy.id.vn/activation/success
+        -Dnlu.eco.farm.frontend.failure.url=https://ecofarm.aguphy.id.vn/activation/failure
+        -Dnlu.eco.farm.frontend.reset.password.successfully.url=https://ecofarm.aguphy.id.vn/reset-password
+        -Dnlu.eco.farm.frontend.reset.password.failure.url=https://ecofarm.aguphy.id.vn/reset-password
+        -Dnlu.eco.farm.backend.activate.user.api.url=https://ecofarm.aguphy.id.vn/api/v1/auths/activation
+        -Dnlu.eco.farm.backend.forgot-password-verify.api.url=https://ecofarm.aguphy.id.vn/api/v1/auths/forgot-password/verify
+        -Dcors.allowed.origins=https://ecofarm.aguphy.id.vn
+        -Dnlu.eco.farm.storage.path=/dev_uploads
+    volumes:
+      # Ảnh minh chứng sự kiện/QC nằm ngoài container để không mất khi restart
+      - ./backend/uploads:/dev_uploads
+    ports:
+      # chỉ mở trên loopback, nginx là cửa ngõ duy nhất
+      - "127.0.0.1:8081:8080"
+    networks:
+      - ecofarm
+
+networks:
+  ecofarm:
+    name: ecofarm-network

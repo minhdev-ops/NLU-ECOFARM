@@ -71,17 +71,17 @@ const userRoles = computed(() => userStore.user?.role ?? [])
 
 const NAV_ITEMS: NavItem[] = [
   { name: 'dashboard', label: 'Tổng quan nông trại', description: 'Số liệu danh mục và chứng nhận sắp hết hạn', icon: 'gauge', roles: ['ADMIN', 'ENGINEER'], section: 'main' },
-  { name: 'batches', label: 'Quản lý lô dưa', description: 'Xem toàn bộ lô, tiến trình canh tác và trạng thái', icon: 'seedling', roles: ['ENGINEER', 'ADMIN', 'FARMER', 'USER'], section: 'main' },
+  { name: 'batches', label: 'Quản lý lô dưa', description: 'Xem toàn bộ lô, tiến trình canh tác và trạng thái', icon: 'seedling', roles: ['ENGINEER', 'ADMIN', 'FARMER'], section: 'main' },
 
-  { name: 'greenhouses', label: 'Quản lý nhà màng', description: 'Sổ nhà màng: mã, toạ độ, diện tích', icon: 'warehouse', roles: ['ADMIN', 'ENGINEER', 'FARMER', 'USER'], section: 'catalog' },
-  { name: 'varieties', label: 'Quản lý giống dưa', description: 'Thời gian sinh trưởng, ngưỡng Brix, cách ly thuốc', icon: 'leaf', roles: ['ADMIN', 'ENGINEER', 'FARMER', 'USER'], section: 'catalog' },
-  { name: 'certificates', label: 'Chứng nhận VietGAP', description: 'Hiệu lực chứng nhận và cảnh báo gia hạn', icon: 'certificate', roles: ['ADMIN', 'ENGINEER', 'FARMER', 'USER'], section: 'catalog' },
+  { name: 'greenhouses', label: 'Quản lý nhà màng', description: 'Sổ nhà màng: mã, toạ độ, diện tích', icon: 'warehouse', roles: ['ADMIN', 'ENGINEER', 'FARMER'], section: 'catalog' },
+  { name: 'varieties', label: 'Quản lý giống dưa', description: 'Thời gian sinh trưởng, ngưỡng Brix, cách ly thuốc', icon: 'leaf', roles: ['ADMIN', 'ENGINEER', 'FARMER'], section: 'catalog' },
+  { name: 'certificates', label: 'Chứng nhận VietGAP', description: 'Hiệu lực chứng nhận và cảnh báo gia hạn', icon: 'certificate', roles: ['ADMIN', 'ENGINEER', 'FARMER'], section: 'catalog' },
 
   { name: 'qc-harvest', label: 'Kiểm định & thu hoạch', description: 'Đo mẫu quả, đối chiếu VietGAP, chốt thu hoạch', icon: 'clipboard-check', roles: ['ENGINEER', 'ADMIN', 'QUALITY_CONTROL'], section: 'quality' },
   { name: 'event-review', label: 'Duyệt nhật ký canh tác', description: 'Xác nhận hoặc từ chối sự kiện trước khi neo chuỗi', icon: 'list-check', roles: ['ENGINEER', 'ADMIN'], section: 'quality' },
   { name: 'exported-batches', label: 'Lô đã xuất kho', description: 'Tem QR và blockchain của lô đã đưa ra thị trường', icon: 'boxes-stacked', roles: ['ADMIN', 'ENGINEER', 'PACKER', 'QUALITY_CONTROL'], section: 'quality' },
   { name: 'shipments', label: 'Phiếu xuất kho', description: 'Lập phiếu, xuất kho, xác nhận hàng đến nơi', icon: 'truck', roles: ['ADMIN', 'ENGINEER', 'PACKER', 'QUALITY_CONTROL'], section: 'quality' },
-  { name: 'batch-activation', label: 'Kích hoạt & in tem QR', description: 'Chốt dữ liệu lô, neo Merkle, phát hành tem QR', icon: 'qrcode', roles: ['PACKER', 'ENGINEER', 'ADMIN', 'USER'], section: 'quality' },
+  { name: 'batch-activation', label: 'Kích hoạt & in tem QR', description: 'Chốt dữ liệu lô, neo Merkle, phát hành tem QR', icon: 'qrcode', roles: ['PACKER', 'ENGINEER', 'ADMIN'], section: 'quality' },
 
   { name: 'users', label: 'Quản lý người dùng', description: 'Tạo tài khoản, gán vai trò, khoá và cấp lại mật khẩu', icon: 'users', roles: ['ADMIN'], section: 'admin' },
   { name: 'audit-logs', label: 'Nhật ký hệ thống', description: 'Ai đã làm gì, trên bản ghi nào, lúc nào', icon: 'file-lines', roles: ['ADMIN'], section: 'admin' },
