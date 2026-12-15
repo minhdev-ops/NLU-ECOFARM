@@ -22,6 +22,7 @@ import jakarta.ecofarm_backend.infrastructure.service.BatchTaskService;
 import jakarta.ecofarm_backend.infrastructure.service.CultivationEventService;
 import jakarta.ecofarm_backend.infrastructure.service.OutboxEventService;
 import jakarta.ecofarm_backend.infrastructure.service.UserService;
+import jakarta.ecofarm_backend.infrastructure.service.VarietyService;
 import jakarta.ecofarm_backend.infrastructure.service.impl.EventSchemaServiceImpl;
 import jakarta.ecofarm_backend.modules.event.dto.AmendEventRequest;
 import jakarta.ecofarm_backend.modules.event.dto.EventResponse;
@@ -170,6 +171,7 @@ class EventFacadeAmendTest {
         TestDoubles.inject(facade, "userService", userService);
         TestDoubles.inject(facade, "batchTaskService", batchTaskService);
         TestDoubles.inject(facade, "eventSchemaService", new EventSchemaServiceImpl());
+        TestDoubles.inject(facade, "varietyService", TestDoubles.proxy(VarietyService.class, (p, m, args) -> null));
     }
 
     @Test

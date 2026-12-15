@@ -220,6 +220,7 @@ class BatchEngineerOwnershipTest {
         inject(eventFacade, "currentUser", currentUser);
         inject(eventFacade, "batchTaskService", proxy(BatchTaskService.class, (p, m, a) ->
                 "findByCompletionEventId".equals(m.getName()) ? Optional.empty() : List.of()));
+        inject(eventFacade, "varietyService", proxy(VarietyService.class, (p, m, a) -> variety));
 
         qcService = new QcServiceImpl();
         inject(qcService, "userService", userService);
