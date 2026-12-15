@@ -16,23 +16,24 @@ declare module 'vue-router' {
   }
 }
 
-/** Các role được phép vào khu vực quản trị */
-const ADMIN_ROLES = ['ADMIN']
+/** Các role nội bộ được phép truy cập hệ thống quản trị / canh tác */
+const STAFF_ROLES = ['ADMIN', 'ENGINEER', 'FARMER', 'PACKER', 'QUALITY_CONTROL']
 const FARMER_HOME = 'farmer-home'
-const NON_ADMIN_HOME = 'batch-activation'
+const PUBLIC_HOME = 'customer-trace'
+
+export const isPublicUserOnly = (user: User) =>
+  !user.role.some((role) => STAFF_ROLES.includes(role))
 
 const isFarmerOnly = (user: User) =>
   user.role.includes('FARMER') && !user.role.includes('ENGINEER') && !user.role.includes('ADMIN')
 
 export const homeFor = (user: User) => {
+  if (isPublicUserOnly(user)) return PUBLIC_HOME
   if (isFarmerOnly(user)) return FARMER_HOME
   if (user.role.includes('ADMIN') || user.role.includes('ENGINEER')) return 'dashboard'
   if (user.role.includes('PACKER')) return 'batch-activation'
   if (user.role.includes('QUALITY_CONTROL')) return 'qc-harvest'
-  // USER không có quyền vào dashboard (chỉ ADMIN/ENGINEER). Trước đây fallback
-  // về dashboard khiến guard đá ngược về chính homeFor() → redirect loop sau
-  // khi đăng nhập. Đáp xuống batch-activation (route đã cho phép USER).
-  return NON_ADMIN_HOME
+  return PUBLIC_HOME
 }
 
 const router = createRouter({
@@ -122,13 +123,13 @@ const router = createRouter({
           path: 'batch-activation',
           name: 'batch-activation',
           component: () => import('@/views/batch/BatchActivationView.vue'),
-          meta: { title: 'Kích hoạt & in tem QR', roles: ['PACKER', 'ENGINEER', 'ADMIN', 'USER'], breadcrumb: ['Kích hoạt & in tem QR'] },
+          meta: { title: 'Kích hoạt & in tem QR', roles: ['PACKER', 'ENGINEER', 'ADMIN'], breadcrumb: ['Kích hoạt & in tem QR'] },
         },
         {
           path: 'batches/:id/activation',
           name: 'batch-activation-detail',
           component: () => import('@/views/batch/BatchActivationView.vue'),
-          meta: { title: 'Kích hoạt & in tem QR', roles: ['PACKER', 'ENGINEER', 'ADMIN', 'USER'], breadcrumb: ['Kích hoạt & in tem QR'] },
+          meta: { title: 'Kích hoạt & in tem QR', roles: ['PACKER', 'ENGINEER', 'ADMIN'], breadcrumb: ['Kích hoạt & in tem QR'] },
         },
         {
           path: 'qc-harvest',
@@ -146,7 +147,7 @@ const router = createRouter({
           path: 'batches',
           name: 'batches',
           component: () => import('@/views/batches/BatchListView.vue'),
-          meta: { title: 'Quản lý lô dưa', roles: ['ENGINEER', 'ADMIN', 'FARMER', 'USER'], breadcrumb: ['Quản lý lô dưa'] },
+          meta: { title: 'Quản lý lô dưa', roles: ['ENGINEER', 'ADMIN', 'FARMER'], breadcrumb: ['Quản lý lô dưa'] },
         },
         {
           path: 'batches/exported',
@@ -172,7 +173,7 @@ const router = createRouter({
           path: 'batches/:id',
           name: 'batch-detail',
           component: () => import('@/views/batches/BatchDetailView.vue'),
-          meta: { title: 'Chi tiết lô', roles: ['ENGINEER', 'ADMIN', 'FARMER', 'USER'], breadcrumb: ['Quản lý lô dưa', 'Chi tiết lô'] },
+          meta: { title: 'Chi tiết lô', roles: ['ENGINEER', 'ADMIN', 'FARMER'], breadcrumb: ['Quản lý lô dưa', 'Chi tiết lô'] },
         },
         {
           // Danh sách mã QR đã tạo của một lô — nơi tạo thêm tem khi phát sinh.
@@ -201,19 +202,19 @@ const router = createRouter({
           path: 'greenhouses',
           name: 'greenhouses',
           component: () => import('@/views/catalog/GreenhouseView.vue'),
-          meta: { title: 'Quản lý nhà màng', roles: ['ADMIN', 'ENGINEER', 'FARMER', 'USER'], breadcrumb: ['Quản lý nhà màng'] },
+          meta: { title: 'Quản lý nhà màng', roles: ['ADMIN', 'ENGINEER', 'FARMER'], breadcrumb: ['Quản lý nhà màng'] },
         },
         {
           path: 'varieties',
           name: 'varieties',
           component: () => import('@/views/catalog/VarietyView.vue'),
-          meta: { title: 'Quản lý giống dưa', roles: ['ADMIN', 'ENGINEER', 'FARMER', 'USER'], breadcrumb: ['Quản lý giống dưa'] },
+          meta: { title: 'Quản lý giống dưa', roles: ['ADMIN', 'ENGINEER', 'FARMER'], breadcrumb: ['Quản lý giống dưa'] },
         },
         {
           path: 'certificates',
           name: 'certificates',
           component: () => import('@/views/catalog/CertificateView.vue'),
-          meta: { title: 'Chứng nhận VietGAP', roles: ['ADMIN', 'ENGINEER', 'FARMER', 'USER'], breadcrumb: ['Chứng nhận VietGAP'] },
+          meta: { title: 'Chứng nhận VietGAP', roles: ['ADMIN', 'ENGINEER', 'FARMER'], breadcrumb: ['Chứng nhận VietGAP'] },
         },
         {
           path: 'users',
@@ -257,7 +258,7 @@ const router = createRouter({
     {
       path: '/batches/:id/log',
       component: () => import('@/layouts/LogLayout.vue'),
-      meta: { requiresAuth: true },
+      meta: { requiresAuth: true, roles: ['ADMIN', 'ENGINEER', 'FARMER'] },
       children: [
         {
           path: '',
@@ -328,6 +329,10 @@ router.beforeEach(async (to) => {
 
   if (guestOnly && user) {
     return redirectHome(user)
+  }
+
+  if (user && isPublicUserOnly(user) && requiresAuth) {
+    return { name: PUBLIC_HOME }
   }
 
   const inAdminArea = to.matched.some((route) => route.meta.adminArea)
