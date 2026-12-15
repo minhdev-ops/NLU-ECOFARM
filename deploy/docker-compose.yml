@@ -73,6 +73,32 @@ services:
     networks:
       - ecofarm
 
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/frontend/Dockerfile
+    image: ecofarm-web:latest
+    container_name: ecofarm-web
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_started
+    ports:
+      # loopback: Coolify proxy (traefik) la cua ngo duy nhat
+      - "127.0.0.1:8080:80"
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.ecofarm-http.entrypoints=http"
+      - "traefik.http.routers.ecofarm-http.middlewares=redirect-to-https"
+      - "traefik.http.routers.ecofarm-http.rule=Host(`ecofarm.aguphy.id.vn`)"
+      - "traefik.http.routers.ecofarm-https.entrypoints=https"
+      - "traefik.http.routers.ecofarm-https.rule=Host(`ecofarm.aguphy.id.vn`)"
+      - "traefik.http.routers.ecofarm-https.service=ecofarm-web"
+      - "traefik.http.routers.ecofarm-https.tls.certresolver=letsencrypt"
+      - "traefik.http.services.ecofarm-web.loadbalancer.server.port=80"
+    networks:
+      - ecofarm
+
 networks:
   ecofarm:
     name: ecofarm-network
