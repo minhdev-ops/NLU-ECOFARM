@@ -2,6 +2,7 @@ package jakarta.ecofarm_backend.infrastructure.service.impl;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.ecofarm_backend.common.constant.ValidationConstants;
 import jakarta.ecofarm_backend.common.enums.*;
 import jakarta.ecofarm_backend.common.exception.ConflictException;
 import jakarta.ecofarm_backend.common.exception.EntityNotFoundException;
@@ -20,7 +21,10 @@ import org.web3j.crypto.Hash;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 
@@ -29,6 +33,14 @@ public class QcServiceImpl implements QcService {
 
     private static final int DEFAULT_MIN_ISOLATION_DAYS = 15;
     private static final int DEFAULT_GROWTH_CYCLE_DAYS = 80;
+    private static final double DEFAULT_MIN_BRIX = 13.0;
+    private static final double DEFAULT_MAX_BRIX = 15.0;
+    private static final double DEFAULT_MIN_WEIGHT = 1.2;
+    private static final double DEFAULT_MAX_WEIGHT = 1.8;
+    private static final double SAMPLE_MIN_BRIX = Double.parseDouble(ValidationConstants.QC_MIN_BRIX);
+    private static final double SAMPLE_MAX_BRIX = Double.parseDouble(ValidationConstants.QC_MAX_BRIX);
+    private static final double SAMPLE_MIN_WEIGHT = Double.parseDouble(ValidationConstants.QC_MIN_WEIGHT);
+    private static final double SAMPLE_MAX_WEIGHT = Double.parseDouble(ValidationConstants.QC_MAX_WEIGHT);
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     @Inject
@@ -111,15 +123,17 @@ public class QcServiceImpl implements QcService {
         }
 
         for (Double b : command.brixSamples()) {
-            if (b == null || Double.isNaN(b) || b < 0.0 || b > 30.0) {
+            if (b == null || Double.isNaN(b) || b < SAMPLE_MIN_BRIX || b > SAMPLE_MAX_BRIX) {
                 throw new ConflictException(ErrorCode.QC_SAMPLE_VALUE_INVALID,
-                        List.of("Giá trị độ Brix phải nằm trong khoảng 0.0 - 30.0"));
+                        List.of("Giá trị độ Brix phải nằm trong khoảng "
+                                + ValidationConstants.QC_MIN_BRIX + " - " + ValidationConstants.QC_MAX_BRIX));
             }
         }
         for (Double w : command.weightSamples()) {
-            if (w == null || Double.isNaN(w) || w < 0.1 || w > 20.0) {
+            if (w == null || Double.isNaN(w) || w < SAMPLE_MIN_WEIGHT || w > SAMPLE_MAX_WEIGHT) {
                 throw new ConflictException(ErrorCode.QC_SAMPLE_VALUE_INVALID,
-                        List.of("Khối lượng mẫu phải nằm trong khoảng 0.1 - 20.0 kg"));
+                        List.of("Khối lượng mẫu phải nằm trong khoảng "
+                                + ValidationConstants.QC_MIN_WEIGHT + " - " + ValidationConstants.QC_MAX_WEIGHT + " kg"));
             }
         }
 
@@ -155,8 +169,9 @@ public class QcServiceImpl implements QcService {
         supersedePreviousQcRecordsAndEvents(events, command.batchId());
 
         long now = System.currentTimeMillis();
+        QcThresholds thresholds = resolveThresholds(batch.getVariety());
         int sampleSize = command.brixSamples().size();
-        int passCount = countPassingSamples(command.brixSamples(), command.weightSamples());
+        int passCount = countPassingSamples(command.brixSamples(), command.weightSamples(), thresholds);
         int failCount = sampleSize - passCount;
 
         Map<String, Object> testResultsMap = new LinkedHashMap<>();
@@ -275,6 +290,12 @@ public class QcServiceImpl implements QcService {
 
         Batch batch = Optional.ofNullable(batchService.findById(command.batchId()))
                 .orElseThrow(() -> new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND));
+
+        boolean isAdminOrQc = reviewer.getRoles().stream()
+                .anyMatch(r -> r.getRoleName() == RoleEnum.ADMIN || r.getRoleName() == RoleEnum.QUALITY_CONTROL);
+        if (!isAdminOrQc && !batch.isOwnedByEngineer(reviewer.getId())) {
+            throw new PermissionDeniedException(ErrorCode.BATCH_NOT_ASSIGNED);
+        }
 
         QcRecord pendingQc = Optional.ofNullable(qcRecordService.findLatestByBatchId(command.batchId()))
                 .filter(q -> q.getStatus() == QcRecordStatus.PENDING_REVIEW)
@@ -426,10 +447,14 @@ public class QcServiceImpl implements QcService {
 
         try {
             besuTxHash = besuClient.sendTransaction(outboxPayloadJson);
-            besuBlockNumber = besuClient.getCurrentBlockNumber();
             explorerUrl = blockchainConfig != null
                     ? blockchainConfig.privateTxUrl(besuTxHash)
                     : "http://localhost:8545/tx/" + besuTxHash;
+            try {
+                besuBlockNumber = besuClient.getCurrentBlockNumber();
+            } catch (Exception blockEx) {
+                System.err.println("Besu block number lookup warning after harvest tx " + besuTxHash + ": " + blockEx.getMessage());
+            }
         } catch (Exception besuEx) {
             System.err.println("Besu anchoring error during harvest: " + besuEx.getMessage());
         }
@@ -473,6 +498,10 @@ public class QcServiceImpl implements QcService {
                 .build();
         auditLogService.persist(auditLog);
 
+        String message = besuTxHash != null
+                ? "Thu hoạch lô thành công và đã neo giao dịch lên Besu Private Blockchain"
+                : "Thu hoạch lô thành công; giao dịch đang xếp hàng Outbox để neo lên Besu Private Blockchain";
+
         return new HarvestResult(
                 batch,
                 command.estimatedQuantity(),
@@ -481,16 +510,111 @@ public class QcServiceImpl implements QcService {
                 besuTxHash,
                 besuBlockNumber,
                 explorerUrl,
-                "Thu hoạch lô thành công và đã kích hoạt neo dữ liệu lên Besu Private Blockchain"
+                message
         );
     }
 
-    private int countPassingSamples(List<Double> brixSamples, List<Double> weightSamples) {
+    private record QcThresholds(
+            double minBrix,
+            double maxBrix,
+            double minWeight,
+            double maxWeight,
+            Double toleranceMinBrix,
+            Double toleranceMaxBrix,
+            Double toleranceMinWeight,
+            Double toleranceMaxWeight
+    ) {
+        boolean isBrixPass(double value) {
+            return value >= minBrix && value <= maxBrix;
+        }
+
+        boolean isWeightPass(double value) {
+            return value >= minWeight && value <= maxWeight;
+        }
+
+        boolean isBrixWithinTolerance(double value) {
+            double low = toleranceMinBrix != null ? toleranceMinBrix : minBrix;
+            double high = toleranceMaxBrix != null ? toleranceMaxBrix : maxBrix;
+            return value >= low && value <= high;
+        }
+
+        boolean isWeightWithinTolerance(double value) {
+            double low = toleranceMinWeight != null ? toleranceMinWeight : minWeight;
+            double high = toleranceMaxWeight != null ? toleranceMaxWeight : maxWeight;
+            return value >= low && value <= high;
+        }
+
+        String formatBrixRange() {
+            return minBrix + " - " + maxBrix + " °Bx";
+        }
+
+        String formatWeightRange() {
+            return minWeight + " - " + maxWeight + " kg";
+        }
+
+        String formatToleranceBrixRange() {
+            if (toleranceMinBrix == null && toleranceMaxBrix == null) {
+                return null;
+            }
+            double low = toleranceMinBrix != null ? toleranceMinBrix : minBrix;
+            double high = toleranceMaxBrix != null ? toleranceMaxBrix : maxBrix;
+            return low + " - " + high + " °Bx";
+        }
+
+        String formatToleranceWeightRange() {
+            if (toleranceMinWeight == null && toleranceMaxWeight == null) {
+                return null;
+            }
+            double low = toleranceMinWeight != null ? toleranceMinWeight : minWeight;
+            double high = toleranceMaxWeight != null ? toleranceMaxWeight : maxWeight;
+            return low + " - " + high + " kg";
+        }
+    }
+
+    private QcThresholds resolveThresholds(Variety variety) {
+        double minBrix = Optional.ofNullable(variety)
+                .map(Variety::getMinBrix)
+                .map(BigDecimal::doubleValue)
+                .orElse(DEFAULT_MIN_BRIX);
+        double maxBrix = Optional.ofNullable(variety)
+                .map(Variety::getMaxBrix)
+                .map(BigDecimal::doubleValue)
+                .orElse(minBrix > DEFAULT_MAX_BRIX ? SAMPLE_MAX_BRIX : DEFAULT_MAX_BRIX);
+        double minWeight = Optional.ofNullable(variety)
+                .map(Variety::getMinWeight)
+                .map(BigDecimal::doubleValue)
+                .orElse(DEFAULT_MIN_WEIGHT);
+        double maxWeight = Optional.ofNullable(variety)
+                .map(Variety::getMaxWeight)
+                .map(BigDecimal::doubleValue)
+                .orElse(minWeight > DEFAULT_MAX_WEIGHT ? SAMPLE_MAX_WEIGHT : DEFAULT_MAX_WEIGHT);
+        Double toleranceMinBrix = Optional.ofNullable(variety)
+                .map(Variety::getToleranceMinBrix)
+                .map(BigDecimal::doubleValue)
+                .orElse(null);
+        Double toleranceMaxBrix = Optional.ofNullable(variety)
+                .map(Variety::getToleranceMaxBrix)
+                .map(BigDecimal::doubleValue)
+                .orElse(null);
+        Double toleranceMinWeight = Optional.ofNullable(variety)
+                .map(Variety::getToleranceMinWeight)
+                .map(BigDecimal::doubleValue)
+                .orElse(null);
+        Double toleranceMaxWeight = Optional.ofNullable(variety)
+                .map(Variety::getToleranceMaxWeight)
+                .map(BigDecimal::doubleValue)
+                .orElse(null);
+        return new QcThresholds(
+                minBrix, maxBrix, minWeight, maxWeight,
+                toleranceMinBrix, toleranceMaxBrix, toleranceMinWeight, toleranceMaxWeight);
+    }
+
+    private int countPassingSamples(List<Double> brixSamples, List<Double> weightSamples, QcThresholds thresholds) {
         int passed = 0;
         for (int i = 0; i < brixSamples.size(); i++) {
             double b = brixSamples.get(i);
             double w = weightSamples.get(i);
-            if (b >= 13.0 && b <= 15.0 && w >= 1.2 && w <= 1.8) {
+            if (thresholds.isBrixPass(b) && thresholds.isWeightPass(w)) {
                 passed++;
             }
         }
@@ -509,12 +633,10 @@ public class QcServiceImpl implements QcService {
                 .map(Variety::getMinIsolationDays)
                 .orElse(DEFAULT_MIN_ISOLATION_DAYS);
         int growthCycleDays = Optional.ofNullable(batch.getVariety())
-                .map(v -> v.getDaysPollinationToHarvest() != null ? v.getDaysPollinationToHarvest() : v.getGrowthCycleDays())
+                .map(Variety::getGrowthCycleDays)
+                .filter(d -> d > 0)
                 .orElse(DEFAULT_GROWTH_CYCLE_DAYS);
-        double minBrix = Optional.ofNullable(batch.getVariety())
-                .map(Variety::getMinBrix)
-                .map(BigDecimal::doubleValue)
-                .orElse(13.0);
+        QcThresholds thresholds = resolveThresholds(batch.getVariety());
 
         LocalDate startDate = resolveStartDate(batch, events);
         Long expectedHarvestMs = batch.getExpectedHarvestDate() != null
@@ -524,18 +646,18 @@ public class QcServiceImpl implements QcService {
                 : null);
         Long daysSinceSowing = startDate != null ? ChronoUnit.DAYS.between(startDate, LocalDate.now()) : null;
 
-        boolean brixPass = minBrix > 15.0
-                ? avgBrix >= minBrix
-                : (avgBrix >= minBrix && avgBrix <= 15.0);
-        boolean weightPass = avgWeight >= 1.2 && avgWeight <= 1.8;
+        boolean brixPass = thresholds.isBrixPass(avgBrix);
+        boolean weightPass = thresholds.isWeightPass(avgWeight);
 
         Optional<CultivationEvent> isolationEventOpt = events.stream()
                 .filter(e -> e.getEventType() == EventType.POLLINATION_ISOLATION)
+                .filter(e -> e.getStatus() != EventChainStatus.SUPERSEDED)
+                .filter(e -> e.getReviewStatus() != EventReviewStatus.REJECTED)
                 .reduce((first, second) -> second);
 
         if (isolationEventOpt.isEmpty()) {
             Map<String, Object> criteriaEval = buildCriteriaEvaluation(avgBrix, brixPass, avgWeight, weightPass,
-                    minIsolationDays, null, null, false,
+                    thresholds, minIsolationDays, null, null, false,
                     startDate, expectedHarvestMs, daysSinceSowing, growthCycleDays, false, "ENGINEER");
 
             if (Boolean.TRUE.equals(command.passed())) {
@@ -570,8 +692,7 @@ public class QcServiceImpl implements QcService {
         }
 
         CultivationEvent isolationEvent = isolationEventOpt.get();
-        Long isolationEpoch = Optional.ofNullable(isolationEvent.getRecordedAt()).orElse(isolationEvent.getCreatedAt());
-        LocalDate isolationDate = LocalDate.ofInstant(Instant.ofEpochMilli(isolationEpoch), ZoneId.systemDefault());
+        LocalDate isolationDate = resolveIsolationDate(isolationEvent);
         LocalDate harvestDate = resolveHarvestDate(command.harvestDate(), events, batch);
 
         long actualIsolationDays = Math.max(0, ChronoUnit.DAYS.between(isolationDate, harvestDate));
@@ -581,7 +702,7 @@ public class QcServiceImpl implements QcService {
         boolean systemSuggestedPassed = brixPass && weightPass && quarantinePass;
 
         Map<String, Object> criteriaEval = buildCriteriaEvaluation(avgBrix, brixPass, avgWeight, weightPass,
-                minIsolationDays, actualIsolationDays, deficit, quarantinePass,
+                thresholds, minIsolationDays, actualIsolationDays, deficit, quarantinePass,
                 startDate, expectedHarvestMs, daysSinceSowing, growthCycleDays, systemSuggestedPassed, "ENGINEER");
 
         if (deficit > 0) {
@@ -590,7 +711,7 @@ public class QcServiceImpl implements QcService {
                         true,
                         QcRecordStatus.QC_PASSED,
                         null,
-                        0,
+                        deficit,
                         actualIsolationDays,
                         minIsolationDays,
                         "Kỹ sư xác nhận QC Đạt (Thời gian cách ly thực tế: " + actualIsolationDays + "/" + minIsolationDays + " ngày; kỹ sư phê duyệt đạt chất lượng). Lô sẵn sàng thu hoạch.",
@@ -647,6 +768,69 @@ public class QcServiceImpl implements QcService {
         );
     }
 
+    private LocalDate resolveIsolationDate(CultivationEvent isolationEvent) {
+        Map<String, Object> payload = fromJson(
+                isolationEvent.getEventData(),
+                new TypeReference<Map<String, Object>>() {}
+        );
+        if (payload != null) {
+            Object dataObj = payload.get("data");
+            if (dataObj instanceof Map<?, ?> dataMap) {
+                LocalDate stoppedDate = parseLocalDate(dataMap.get("stoppedAt"));
+                if (stoppedDate != null) {
+                    return stoppedDate;
+                }
+            }
+            LocalDate occurredDate = parseLocalDate(payload.get("occurredAt"));
+            if (occurredDate != null) {
+                return occurredDate;
+            }
+        }
+        Long isolationEpoch = Optional.ofNullable(isolationEvent.getRecordedAt())
+                .orElse(isolationEvent.getCreatedAt());
+        if (isolationEpoch != null) {
+            return LocalDate.ofInstant(Instant.ofEpochMilli(isolationEpoch), ZoneId.systemDefault());
+        }
+        return LocalDate.now();
+    }
+
+    private LocalDate parseLocalDate(Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        if (raw instanceof Number number) {
+            return LocalDate.ofInstant(Instant.ofEpochMilli(number.longValue()), ZoneId.systemDefault());
+        }
+        if (raw instanceof String str) {
+            String trimmed = str.trim();
+            if (trimmed.isEmpty()) {
+                return null;
+            }
+            try {
+                return LocalDate.ofInstant(Instant.parse(trimmed), ZoneId.systemDefault());
+            } catch (DateTimeParseException ignored) {
+            }
+            try {
+                return OffsetDateTime.parse(trimmed).atZoneSameInstant(ZoneId.systemDefault()).toLocalDate();
+            } catch (DateTimeParseException ignored) {
+            }
+            try {
+                return LocalDateTime.parse(trimmed).toLocalDate();
+            } catch (DateTimeParseException ignored) {
+            }
+            try {
+                return LocalDate.parse(trimmed);
+            } catch (DateTimeParseException ignored) {
+            }
+            try {
+                long epochMs = Long.parseLong(trimmed);
+                return LocalDate.ofInstant(Instant.ofEpochMilli(epochMs), ZoneId.systemDefault());
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return null;
+    }
+
     private LocalDate resolveStartDate(Batch batch, List<CultivationEvent> events) {
         if (batch.getStartDate() != null) {
             return LocalDate.ofInstant(Instant.ofEpochMilli(batch.getStartDate()), ZoneId.systemDefault());
@@ -661,22 +845,41 @@ public class QcServiceImpl implements QcService {
 
     private Map<String, Object> buildCriteriaEvaluation(double avgBrix, boolean brixPass,
                                                          double avgWeight, boolean weightPass,
+                                                         QcThresholds thresholds,
                                                          int requiredQuarantineDays, Long actualQuarantineDays,
                                                          Integer deficitDays, boolean quarantinePass,
                                                          LocalDate startDate, Long expectedHarvestMs,
                                                          Long daysSinceSowing, int growthCycleDays,
                                                          boolean systemSuggestedPassed, String decisionRole) {
         Map<String, Object> criteria = new LinkedHashMap<>();
-        criteria.put("brix", Map.of(
-                "avgBrix", avgBrix,
-                "standardRange", "13.0 - 15.0 °Bx",
-                "passed", brixPass
-        ));
-        criteria.put("weight", Map.of(
-                "avgWeightKg", avgWeight,
-                "standardRange", "1.2 - 1.8 kg",
-                "passed", weightPass
-        ));
+
+        Map<String, Object> brixEval = new LinkedHashMap<>();
+        brixEval.put("avgBrix", avgBrix);
+        brixEval.put("minBrix", thresholds.minBrix());
+        brixEval.put("maxBrix", thresholds.maxBrix());
+        brixEval.put("standardRange", thresholds.formatBrixRange());
+        brixEval.put("passed", brixPass);
+        if (thresholds.formatToleranceBrixRange() != null) {
+            brixEval.put("toleranceMinBrix", thresholds.toleranceMinBrix());
+            brixEval.put("toleranceMaxBrix", thresholds.toleranceMaxBrix());
+            brixEval.put("toleranceRange", thresholds.formatToleranceBrixRange());
+            brixEval.put("withinTolerance", thresholds.isBrixWithinTolerance(avgBrix));
+        }
+        criteria.put("brix", brixEval);
+
+        Map<String, Object> weightEval = new LinkedHashMap<>();
+        weightEval.put("avgWeightKg", avgWeight);
+        weightEval.put("minWeight", thresholds.minWeight());
+        weightEval.put("maxWeight", thresholds.maxWeight());
+        weightEval.put("standardRange", thresholds.formatWeightRange());
+        weightEval.put("passed", weightPass);
+        if (thresholds.formatToleranceWeightRange() != null) {
+            weightEval.put("toleranceMinWeight", thresholds.toleranceMinWeight());
+            weightEval.put("toleranceMaxWeight", thresholds.toleranceMaxWeight());
+            weightEval.put("toleranceRange", thresholds.formatToleranceWeightRange());
+            weightEval.put("withinTolerance", thresholds.isWeightWithinTolerance(avgWeight));
+        }
+        criteria.put("weight", weightEval);
         criteria.put("quarantine", Map.of(
                 "requiredDays", requiredQuarantineDays,
                 "actualDays", actualQuarantineDays != null ? String.valueOf(actualQuarantineDays) : "CHƯA_CÓ_SỰ_KIỆN_NGỪNG_PHÂN",
@@ -710,13 +913,7 @@ public class QcServiceImpl implements QcService {
             return;
         }
 
-        boolean isAssigned = batchService.isAssigned(batch.getId(), actor.getId());
-        boolean isCreator = Optional.ofNullable(batch.getCreatedBy())
-                .map(User::getId)
-                .map(id -> id.equals(actor.getId()))
-                .orElse(false);
-
-        if (!isAssigned && !isCreator) {
+        if (!batch.isOwnedByEngineer(actor.getId())) {
             throw new PermissionDeniedException(ErrorCode.BATCH_NOT_ASSIGNED);
         }
     }
@@ -724,23 +921,26 @@ public class QcServiceImpl implements QcService {
     private void validateHarvestPermission(Batch batch, User actor) {
         boolean isAdmin = actor.getRoles().stream().anyMatch(r -> r.getRoleName() == RoleEnum.ADMIN);
         boolean isEngineer = actor.getRoles().stream().anyMatch(r -> r.getRoleName() == RoleEnum.ENGINEER);
+        boolean isQualityControl = actor.getRoles().stream().anyMatch(r -> r.getRoleName() == RoleEnum.QUALITY_CONTROL);
         boolean isWorker = actor.getRoles().stream().anyMatch(r -> r.getRoleName() == RoleEnum.FARMER);
 
-        if (!isAdmin && !isEngineer && !isWorker) {
+        if (!isAdmin && !isEngineer && !isQualityControl && !isWorker) {
             throw new PermissionDeniedException(ErrorCode.PERMISSION_DENIED);
         }
 
-        if (isAdmin) {
+        if (isAdmin || isQualityControl) {
+            return;
+        }
+
+        if (isEngineer) {
+            if (!batch.isOwnedByEngineer(actor.getId())) {
+                throw new PermissionDeniedException(ErrorCode.BATCH_NOT_ASSIGNED);
+            }
             return;
         }
 
         boolean isAssigned = batchService.isAssigned(batch.getId(), actor.getId());
-        boolean isCreator = Optional.ofNullable(batch.getCreatedBy())
-                .map(User::getId)
-                .map(id -> id.equals(actor.getId()))
-                .orElse(false);
-
-        if (!isAssigned && !isCreator) {
+        if (!isAssigned) {
             throw new PermissionDeniedException(ErrorCode.BATCH_NOT_ASSIGNED);
         }
     }

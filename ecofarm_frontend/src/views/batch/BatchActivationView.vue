@@ -277,10 +277,15 @@ const batchTraceUrl = computed(() => qrLabel.value?.traceUrl || '')
 const qrLabelErrorText = computed(() =>
   qrLabelError.value ? (qrLabelError.value as Error).message : '',
 )
-// Lô chỉ neo Besu private sẽ không có anchor Polygon tương ứng.
-const anchorChainLabel = computed(() =>
-  publicTraceData.value?.batch?.publishPublic ? 'POLYGON' : 'BESU',
-)
+const isPublicChainName = (name?: string | null) => {
+  const n = (name ?? '').toLowerCase()
+  return n.includes('polygon') || n.includes('amoy') || n === 'public'
+}
+
+const publicBundleAnchor = computed(() => {
+  const anchor = proofBundleData.value?.anchor
+  return anchor && isPublicChainName(anchor.chainName) ? anchor : null
+})
 
 // Real Merkle Root & Polygon Blockchain data from API
 const merkleRoot = computed(() => {
@@ -305,20 +310,31 @@ const polygonTxHash = computed(() => {
   return (
     anchorStatusData.value?.publicChain?.blockchainTxHash ||
     anchorStatusData.value?.publicChain?.txHash ||
-    proofBundleData.value?.anchor?.blockchainTxHash ||
-    proofBundleData.value?.anchor?.txHash ||
+    publicBundleAnchor.value?.blockchainTxHash ||
+    publicBundleAnchor.value?.txHash ||
     ''
   )
 })
 
+const privateTxHash = computed(() => {
+  return anchorStatusData.value?.privateChain?.txHash || ''
+})
+
+// Lô chỉ neo Besu private sẽ không có anchor Polygon tương ứng.
+const anchorChainLabel = computed(() => (polygonTxHash.value ? 'POLYGON' : 'BESU'))
+
 const polygonStatus = computed(() => {
-  return anchorStatusData.value?.publicChain?.status || proofBundleData.value?.anchor?.status || 'PENDING'
+  return anchorStatusData.value?.publicChain?.status || publicBundleAnchor.value?.status || 'PENDING'
 })
 
 const polygonBlock = computed(() => {
-  const blockNum = anchorStatusData.value?.publicChain?.blockNumber || proofBundleData.value?.anchor?.blockNumber
-  return blockNum ? `Polygon #${blockNum}` : 'Polygon Amoy'
+  const blockNum = anchorStatusData.value?.publicChain?.blockNumber || publicBundleAnchor.value?.blockNumber
+  if (blockNum) return `Polygon #${blockNum}`
+  if (polygonTxHash.value) return 'Polygon Amoy'
+  return 'Besu Private'
 })
+
+const canExportQr = computed(() => currentStatus.value === 'ACTIVE' && Boolean(batchTraceUrl.value))
 
 // Verification module queries (API VerificationResource)
 /*
@@ -359,55 +375,82 @@ const checklistItems = computed<ChecklistItem[]>(() => {
   const trace = publicTraceData.value
   const isMatch = verify?.result === 'MATCH'
   const isMismatch = verify?.result === 'MISMATCH'
-  const hasTx = Boolean(verify?.blockchainTxHash || verify?.txHash || polygonTxHash.value)
+  const isPendingVerify = verify?.result === 'PENDING'
+  const hasPublicTx = Boolean(polygonTxHash.value)
+  const hasPrivateTx = Boolean(privateTxHash.value)
+  const activeTxHash = polygonTxHash.value || privateTxHash.value || verify?.blockchainTxHash || verify?.txHash || ''
+  const hasTx = Boolean(activeTxHash)
   const isRecalled = Boolean(verify?.recalled)
   const isSuspicious = Boolean(trace?.scanInfo?.suspicious)
-  const count = leafCount.value
+  const count = leafCount.value || trace?.timeline?.length || 0
+
+  const item1Badge = isMatch
+    ? 'Khớp hoàn toàn'
+    : isMismatch
+      ? 'Sai lệch'
+      : isPendingVerify
+        ? 'Đang xác nhận'
+        : merkleRoot.value
+          ? 'Đã tạo Root'
+          : 'Chờ kích hoạt'
+
+  const item1Desc = isMatch && verify?.computedRoot
+    ? `Mã băm Merkle Root đối soát trùng khớp 100% với On-Chain Root: ${verify.computedRoot.slice(0, 24)}... (${verify.message || 'Dữ liệu xác thực, chưa bị chỉnh sửa'}).`
+    : isMismatch
+      ? (verify?.message || 'Root tính lại từ dữ liệu sự kiện không khớp với Root đã neo.')
+      : verify?.message
+        ? verify.message
+        : merkleRoot.value
+          ? `Mã băm gốc Merkle: ${merkleRoot.value.slice(0, 24)}... sẵn sàng đối soát với sổ cái.`
+          : 'Dữ liệu Merkle Root sẽ được tạo và khóa khi kích hoạt lô ở Bước 2.'
+
+  const item2Title = hasPublicTx
+    ? '2. Khối & giao dịch neo trên Polygon'
+    : hasPrivateTx
+      ? '2. Giao dịch neo trên Besu Private'
+      : '2. Trạng thái neo sổ cái Blockchain'
+
+  const item2Desc = hasPublicTx
+    ? `Giao dịch neo chuỗi: ${activeTxHash.slice(0, 22)}... trên mạng Polygon Amoy (${anchorStatusLabel(polygonStatus.value)}).`
+    : hasPrivateTx
+      ? `Giao dịch neo nội bộ: ${activeTxHash.slice(0, 22)}... trên mạng Besu Private (${anchorStatusData.value?.privateChain?.finalized ? 'Đã xác nhận' : 'Đang xử lý'}).`
+      : `Đã chốt dữ liệu lô tại ${greenhouseName.value}. Sẵn sàng neo sổ cái ở Bước 2.`
 
   return [
     {
       id: 1,
       title: '1. Đối soát mã băm gốc Merkle trên chuỗi (Keccak-256)',
-      badge: isMatch ? 'Khớp hoàn toàn' : (isMismatch ? 'Sai lệch' : (verify?.result || 'Đã xác thực')),
-      badgeVariant: isMismatch ? 'danger' : 'info',
-      statusText: isMismatch ? 'SAI LỆCH' : 'HỢP LỆ',
-      statusVariant: isMismatch ? 'danger' : 'success',
-      desc: verify?.computedRoot
-        ? `Mã băm Merkle Root đối soát trùng khớp 100% với On-Chain Root: ${verify.computedRoot.slice(0, 24)}... (${verify.message || 'Dữ liệu xác thực, chưa bị chỉnh sửa'}).`
-        : (verify?.message
-          ? `${verify.message}. Dữ liệu lô đã sẵn sàng để khóa và neo sổ cái ở Bước 2.`
-          : (merkleRoot.value
-            ? `Mã băm gốc Merkle: ${merkleRoot.value.slice(0, 24)}... đã xác thực toàn vẹn theo chuẩn EIP-712.`
-            : 'Dữ liệu Merkle Root đang được đối soát trực tiếp với hợp đồng thông minh.')),
+      badge: item1Badge,
+      badgeVariant: isMismatch ? 'danger' : isMatch ? 'success' : 'info',
+      statusText: isMismatch ? 'SAI LỆCH' : isMatch ? 'HỢP LỆ' : 'CHỜ ĐỐI SOÁT',
+      statusVariant: isMismatch ? 'danger' : isMatch ? 'success' : 'warning',
+      desc: item1Desc,
       valid: !isMismatch,
     },
     {
       id: 2,
-      title: '2. Khối & giao dịch neo trên Polygon',
-      // Có giao dịch thì đây là trạng thái neo; chưa có thì đây là trạng thái lô.
+      title: item2Title,
       badge: verify?.blockNumber
         ? `Khối #${verify.blockNumber}`
         : hasTx
-          ? anchorStatusLabel('CONFIRMED')
-          : statusText('HARVESTED'),
+          ? anchorStatusLabel(hasPublicTx ? polygonStatus.value : (anchorStatusData.value?.privateChain?.finalized ? 'CONFIRMED' : 'SUBMITTED'))
+          : statusText(status),
       badgeVariant: 'info',
       statusText: 'HỢP LỆ',
       statusVariant: 'success',
-      desc: hasTx
-        ? `Giao dịch neo chuỗi: ${(verify?.blockchainTxHash || verify?.txHash || polygonTxHash.value).slice(0, 22)}... trên mạng Polygon Amoy đã được xác thực.`
-        : `Đã chốt dữ liệu lô tại ${greenhouseName.value}. Không còn tồn dư chưa phân loại.`,
+      desc: item2Desc,
       valid: true,
     },
     {
       id: 3,
       title: '3. Tính toàn vẹn nhật ký canh tác',
-      badge: count > 0 ? `${count} sự kiện đã xác nhận` : '142 sự kiện đã xác nhận',
+      badge: count > 0 ? `${count} sự kiện đã xác nhận` : 'Chờ kiểm tra nhật ký',
       badgeVariant: 'info',
       statusText: 'HỢP LỆ',
       statusVariant: 'success',
       desc: count > 0
-        ? `Toàn bộ ${count} sự kiện canh tác đã được phê duyệt. Không còn sự kiện nào chờ duyệt.`
-        : 'Toàn bộ 142 sự kiện canh tác đã được phê duyệt và tạo lá Merkle.',
+        ? `Toàn bộ ${count} sự kiện canh tác đã được phê duyệt và tạo lá Merkle.`
+        : 'Các sự kiện canh tác hợp lệ sẽ được gom thành lá Merkle khi kích hoạt lô.',
       valid: true,
     },
     {
@@ -713,7 +756,6 @@ const downloadFile = (blob: Blob, filename: string) => {
   <div>
     <PageHeader
       title="Kích hoạt lô & In tem"
-      subtitle="Chốt dữ liệu lô, neo Merkle root lên chuỗi và phát hành tem QR."
     >
       <template #actions>
         <BButton variant="outline-secondary" size="sm" @click="showVietGapModal = true">
@@ -923,7 +965,7 @@ const downloadFile = (blob: Blob, filename: string) => {
         <div class="ef-callout ef-callout--danger mt-4">
           <div class="ef-callout__title">
             <FontAwesomeIcon icon="triangle-exclamation" aria-hidden="true" />
-            Cảnh báo bất biến dữ liệu (FR-BAT-007)
+            Cảnh báo bất biến dữ liệu
           </div>
           <p class="mb-0">
             Khi xác nhận, trạng thái lô chuyển sang <strong>ANCHORING/ACTIVE</strong>. Hệ thống
@@ -1021,11 +1063,14 @@ const downloadFile = (blob: Blob, filename: string) => {
             </div>
 
             <div class="d-flex flex-column gap-2">
+              <p v-if="currentStatus === 'ANCHORING'" class="ef-help text-warning mb-1">
+                Đang chờ blockchain xác nhận để chuyển ACTIVE trước khi xuất tem in...
+              </p>
               <BButton
                 variant="primary"
                 size="lg"
                 class="w-100"
-                :disabled="isExporting || !batchTraceUrl"
+                :disabled="isExporting || !canExportQr"
                 @click="handlePrintAllQr"
               >
                 <BSpinner v-if="isExporting" small />
@@ -1038,7 +1083,7 @@ const downloadFile = (blob: Blob, filename: string) => {
               <BButton
                 variant="outline-primary"
                 class="w-100"
-                :disabled="!batchTraceUrl"
+                :disabled="!canExportQr"
                 @click="printSingleSticker"
               >
                 In nhanh decal 50×30mm (1 tem)
@@ -1048,7 +1093,7 @@ const downloadFile = (blob: Blob, filename: string) => {
                 <BButton
                   variant="outline-secondary"
                   size="sm"
-                  :disabled="isExporting || !batchTraceUrl"
+                  :disabled="isExporting || !canExportQr"
                   @click="handleExportZpl"
                 >
                   <FontAwesomeIcon icon="file-arrow-down" aria-hidden="true" />

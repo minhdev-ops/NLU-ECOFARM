@@ -360,4 +360,52 @@ class BlockchainAnchoringServiceImplTest {
         assertEquals(AnchorStatus.CONFIRMED, besuAnchor.getStatus());
         assertEquals(BatchStatus.ACTIVE, batch.getStatus());
     }
+
+    @Test
+    void bothTargetEnqueuesPublicRetryWhenPolygonThrows() {
+        List<OutboxEvent> persistedOutbox = new ArrayList<>();
+        List<Anchor> mergedAnchors = new ArrayList<>();
+        BlockchainConfig cfg = new BlockchainConfig();
+        cfg.setPublicRpcEndpoint("https://rpc.example");
+        MerkleSnapshot snapshot = MerkleSnapshot.builder().id(77L).rootHash("0x" + "ab".repeat(32)).eventCount(3).build();
+
+        inject(service, "config", cfg);
+        inject(service, "besuClient", new BesuClient() {
+            @Override public String sendTransaction(String data) { return "0xBESU_OK"; }
+            @Override public long getCurrentBlockNumber() { return 12L; }
+        });
+        inject(service, "polygonClient", new PolygonClient() {
+            @Override public String sendTransaction(String data) { throw new RuntimeException("Polygon RPC 429"); }
+        });
+        inject(service, "merkleSnapshotService", proxy(MerkleSnapshotService.class, (p, m, a) ->
+                "findById".equals(m.getName()) ? snapshot : null));
+        inject(service, "anchorService", proxy(AnchorService.class, (p, m, a) -> switch (m.getName()) {
+            case "findBySnapshotId" -> List.of();
+            case "merge" -> { mergedAnchors.add((Anchor) a[0]); yield a[0]; }
+            default -> null;
+        }));
+        inject(service, "outboxEventService", proxy(OutboxEventService.class, (p, m, a) -> switch (m.getName()) {
+            case "existsProcessedByBatchIdHashAndSeq" -> false;
+            case "existsPendingByBatchIdHashAndRange" -> false;
+            case "findNextSeqByBatchIdHash" -> 5;
+            case "persist" -> { persistedOutbox.add((OutboxEvent) a[0]); yield null; }
+            default -> null;
+        }));
+        inject(service, "auditLogService", proxy(AuditLogService.class, (p, m, a) -> null));
+
+        String payload = "{\"batchId\":\"" + "0x" + "11".repeat(32) + "\",\"root\":\""
+                + "0x" + "ab".repeat(32) + "\",\"fromSeq\":1,\"toSeq\":3,\"count\":3,\"snapshotId\":77}";
+        OutboxEvent outbox = OutboxEvent.builder()
+                .id(20L).batchIdHash("0x" + "11".repeat(32)).seq(4)
+                .targetChain(OutboxTarget.BOTH).payload(payload).retryCount(0).build();
+
+        invokePrivate(service, "processSingleEvent", outbox);
+
+        assertEquals(1, mergedAnchors.size());
+        assertEquals(BlockchainChainUtil.PRIVATE_CHAIN, mergedAnchors.get(0).getChainName());
+        assertEquals(1, persistedOutbox.size());
+        assertEquals(OutboxTarget.PUBLIC, persistedOutbox.get(0).getTargetChain());
+        assertEquals(5, persistedOutbox.get(0).getSeq());
+        assertEquals(OutboxEvent.OutboxStatus.PENDING, persistedOutbox.get(0).getStatus());
+    }
 }

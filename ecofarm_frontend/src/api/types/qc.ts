@@ -53,6 +53,15 @@ export interface QcResponse {
   failCount?: number | null
   avgBrix: number | null
   avgWeightKg: number | null
+  minBrix?: number | null
+  maxBrix?: number | null
+  minWeight?: number | null
+  maxWeight?: number | null
+  minIsolationDays?: number | null
+  toleranceMinBrix?: number | null
+  toleranceMaxBrix?: number | null
+  toleranceMinWeight?: number | null
+  toleranceMaxWeight?: number | null
   passed: boolean | null
   attemptNumber: number | null
   failureReason?: string | null

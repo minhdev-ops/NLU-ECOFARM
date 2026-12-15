@@ -186,6 +186,7 @@ const tasksOpen = ref(true)
         <div v-show="tasksOpen" class="ef-panel__body log-scroll">
           <TaskList
             :batch-id="id"
+            :batch-status="data.status"
             :is-engineer="false"
             :is-farmer="isFarmer"
             :locked="locked"

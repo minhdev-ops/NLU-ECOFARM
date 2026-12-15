@@ -75,7 +75,7 @@ const toLocalInput = (d: Date) =>
 const chipIcon = (type: string) => EVENT_TYPE_ICONS[type] ?? 'seedling'
 const chipLabel = (type: string) => EVENT_TYPE_LABELS[type as EventType] ?? type
 
-const FREQUENT_EVENT_TYPES: EventType[] = ['IRRIGATE', 'FERTILIZE_IRRIGATE', 'PRUNE_SHOOTS', 'NOTE']
+const FREQUENT_EVENT_TYPES: EventType[] = ['IRRIGATE', 'FERTILIZE_IRRIGATE', 'SPRAY_PESTICIDE', 'PRUNE_SHOOTS', 'NOTE']
 const frequentTypes = computed(() => LOG_EVENT_TYPES.filter((t) => FREQUENT_EVENT_TYPES.includes(t)))
 const cultivationTypes = computed(() => LOG_EVENT_TYPES.filter((t) => !FREQUENT_EVENT_TYPES.includes(t)))
 

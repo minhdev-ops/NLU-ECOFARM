@@ -659,7 +659,6 @@ const traceable = computed(() =>
             <div class="ef-panel__head">
               <div>
                 <h2 class="ef-panel__title">Nhật ký canh tác</h2>
-                <p class="ef-panel__sub">Sự kiện đã ghi, kèm trạng thái duyệt và neo chuỗi.</p>
               </div>
               <BButton
                 size="sm"
@@ -679,17 +678,8 @@ const traceable = computed(() =>
             <div class="ef-panel__head">
               <div>
                 <h2 class="ef-panel__title">Công việc</h2>
-                <p class="ef-panel__sub">Việc được giao cho công nhân của lô.</p>
               </div>
               <div class="d-flex align-items-center gap-2">
-                <BButton
-                  size="sm"
-                  variant="outline-secondary"
-                  :aria-label="tasksOpen ? 'Thu gọn công việc' : 'Mở rộng công việc'"
-                  @click="tasksOpen = !tasksOpen"
-                >
-                  <FontAwesomeIcon :icon="tasksOpen ? 'chevron-up' : 'chevron-down'" aria-hidden="true" />
-                </BButton>
                 <BButton
                   v-if="isEngineer && !locked"
                   size="sm"
@@ -698,12 +688,21 @@ const traceable = computed(() =>
                 >
                   <FontAwesomeIcon icon="plus" aria-hidden="true" /> Giao việc
                 </BButton>
+                <BButton
+                    size="sm"
+                    variant="outline-secondary"
+                    :aria-label="tasksOpen ? 'Thu gọn công việc' : 'Mở rộng công việc'"
+                    @click="tasksOpen = !tasksOpen"
+                >
+                  <FontAwesomeIcon :icon="tasksOpen ? 'chevron-up' : 'chevron-down'" aria-hidden="true" />
+                </BButton>
               </div>
             </div>
             <div v-show="tasksOpen" class="ef-panel__body">
               <TaskList
                 ref="taskListRef"
                 :batch-id="id"
+                :batch-status="data.status"
                 :is-engineer="isEngineer"
                 :is-farmer="isFarmer"
                 :locked="locked"
@@ -720,7 +719,6 @@ const traceable = computed(() =>
             <div class="ef-panel__head">
               <div>
                 <h2 class="ef-panel__title">Truy xuất &amp; blockchain</h2>
-                <p class="ef-panel__sub">Tem QR in từ dữ liệu đã neo trên chuỗi.</p>
               </div>
               <EfBadge :label="anchorMeta.label" :variant="anchorMeta.variant" />
             </div>
@@ -755,7 +753,6 @@ const traceable = computed(() =>
             <div class="ef-panel__head">
               <div>
                 <h2 class="ef-panel__title">Chứng nhận nhà màng</h2>
-                <p class="ef-panel__sub">Chứng nhận đang hiệu lực của nhà màng.</p>
               </div>
             </div>
             <div class="ef-panel__body">
@@ -835,7 +832,6 @@ const traceable = computed(() =>
             <div class="ef-panel__head">
               <div>
                 <h2 class="ef-panel__title">Phiếu xuất kho</h2>
-                <p class="ef-panel__sub">Các phiếu đã lập cho lô này.</p>
               </div>
             </div>
             <div class="ef-panel__body">
@@ -859,7 +855,6 @@ const traceable = computed(() =>
             <div class="ef-panel__head">
               <div>
                 <h2 class="ef-panel__title">Kiểm định chất lượng</h2>
-                <p class="ef-panel__sub">Kết quả đo mẫu gần nhất của lô.</p>
               </div>
               <SoftBadge
                 v-if="latestQc"
@@ -902,7 +897,6 @@ const traceable = computed(() =>
             <div class="ef-panel__head">
               <div>
                 <h2 class="ef-panel__title">Lịch sử thay đổi của lô</h2>
-                <p class="ef-panel__sub">Ai đã sửa dữ liệu gì, vào lúc nào.</p>
               </div>
             </div>
             <div class="ef-panel__body">
@@ -1053,7 +1047,6 @@ const traceable = computed(() =>
   background: var(--color-surface-card);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-xs);
   margin-bottom: var(--space-5);
   overflow: hidden;
 }
@@ -1455,7 +1448,6 @@ const traceable = computed(() =>
   gap: 4px 12px;
   padding: 8px 12px;
   border: 1px solid var(--line);
-  border-radius: var(--r-md);
   background: var(--surface-2, var(--surface));
 }
 
@@ -1467,7 +1459,6 @@ const traceable = computed(() =>
 
 .bdt-history__meta {
   font-size: var(--fs-xs);
-  color: var(--ink-600);
 }
 
 .bdt-steps__sub {

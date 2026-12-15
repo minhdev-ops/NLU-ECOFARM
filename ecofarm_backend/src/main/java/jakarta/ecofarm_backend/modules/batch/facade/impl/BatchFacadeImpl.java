@@ -88,14 +88,14 @@ public class BatchFacadeImpl implements BatchFacade {
     @Override
     public BaseResponse<Long> countBatches(PageCriteria criteria) {
         UserSecurityDetailsPrincipal principal = requirePrincipal();
-        criteria.setMineUserId(Boolean.TRUE.equals(criteria.getMine()) && hasRole(principal, RoleEnum.FARMER) ? principal.getId() : null);
+        applyVisibilityScope(criteria, principal);
         return BaseResponse.build(batchService.countBatches(criteria));
     }
 
     @Override
     public BaseResponse<CursorPageResponse<BatchListItemResponse>> findBatchesByCriteria(PageCriteria criteria) {
         UserSecurityDetailsPrincipal principal = requirePrincipal();
-        criteria.setMineUserId(Boolean.TRUE.equals(criteria.getMine()) && hasRole(principal, RoleEnum.FARMER) ? principal.getId() : null);
+        applyVisibilityScope(criteria, principal);
 
         List<Batch> batches = batchService.findPage(criteria);
         boolean hasMore = batches.size() > PageCriteria.LENGTH;
@@ -121,10 +121,7 @@ public class BatchFacadeImpl implements BatchFacade {
             throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
         }
 
-        if (hasRole(principal, RoleEnum.FARMER) && !hasRole(principal, RoleEnum.ENGINEER)
-                && !batchService.isAssigned(batchId, principal.getId())) {
-            throw new PermissionDeniedException(ErrorCode.BATCH_NOT_ASSIGNED);
-        }
+        ensureCanViewBatch(principal, batch);
 
         return BaseResponse.build(toDetail(batch));
     }
@@ -149,13 +146,11 @@ public class BatchFacadeImpl implements BatchFacade {
         LocalDate startLocalDate = Instant.ofEpochMilli(request.getStartDate())
                 .atZone(ZoneId.systemDefault())
                 .toLocalDate();
-        Long expectedHarvest = request.getExpectedHarvestDate();
-        if (expectedHarvest == null && variety.getGrowthCycleDays() != null) {
-            expectedHarvest = startLocalDate.plusDays(variety.getGrowthCycleDays())
+        Long expectedHarvest = startLocalDate.plusDays(variety.getGrowthCycleDays())
                     .atStartOfDay(ZoneId.systemDefault())
                     .toInstant()
                     .toEpochMilli();
-        }
+
 
         Batch batch = Batch.builder()
                 .batchCode(uniqueBatchCode(greenhouse, startLocalDate))
@@ -167,6 +162,7 @@ public class BatchFacadeImpl implements BatchFacade {
                 .quantityPlanted(request.getQuantityPlanted())
                 .notes(request.getNotes())
                 .createdBy(actor)
+                .assignedEngineer(actor)
                 .build();
         batchService.save(batch);
 
@@ -195,6 +191,7 @@ public class BatchFacadeImpl implements BatchFacade {
         if (batch == null) {
             throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
         }
+        ensureBatchOwnerEngineer(batch, actorId);
         if (statusOf(batch).isLocked()) {
             throw new ConflictException(ErrorCode.BATCH_LOCKED);
         }
@@ -239,6 +236,59 @@ public class BatchFacadeImpl implements BatchFacade {
 
     @Override
     @Transactional
+    public BaseResponse<BatchDetailResponse> reassignEngineer(Long batchId, ReassignBatchEngineerRequest request) {
+        Long actorId = resolveActorId();
+        String ipAddr = resolveClientIp();
+        requireAdmin(actorId);
+
+        Batch batch = batchService.findById(batchId);
+        if (batch == null) {
+            throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
+        }
+        if (request.getVersion() != null && !request.getVersion().equals(batch.getVersion())) {
+            throw new ConflictException(ErrorCode.VERSION_CONFLICT);
+        }
+
+        User newEngineer = userService.findById(request.getEngineerId())
+                .orElseThrow(() -> new EntityNotFoundException(ErrorCode.USER_NOT_FOUND));
+        if (!newEngineer.isActive() || !hasRole(newEngineer, RoleEnum.ENGINEER)) {
+            throw new ConflictException(ErrorCode.WORKER_INVALID_ROLE,
+                    List.of("Người dùng được gán phải có vai trò ENGINEER và đang hoạt động"));
+        }
+
+        User previousEngineer = batch.resolveOwnerEngineer();
+        // Giữ nguyên batch.createdBy và toàn bộ lịch sử công việc/sự kiện/QC của kỹ sư cũ,
+        // chỉ chuyển quyền phụ trách hiện tại sang kỹ sư mới.
+        batch.setAssignedEngineer(newEngineer);
+        Batch saved = batchService.save(batch);
+
+        Map<String, Object> changeMap = new LinkedHashMap<>();
+        changeMap.put("previousEngineerId", previousEngineer == null ? null : previousEngineer.getId());
+        changeMap.put("previousEngineerName", previousEngineer == null ? null : previousEngineer.getFullName());
+        changeMap.put("previousEngineerEmail", previousEngineer == null ? null : previousEngineer.getEmail());
+        changeMap.put("previousEngineerActive", previousEngineer == null ? null : previousEngineer.isActive());
+        changeMap.put("newEngineerId", newEngineer.getId());
+        changeMap.put("newEngineerName", newEngineer.getFullName());
+        changeMap.put("newEngineerEmail", newEngineer.getEmail());
+        if (request.getReason() != null && !request.getReason().isBlank()) {
+            changeMap.put("reason", request.getReason().trim());
+        }
+        auditLogService.persist(buildAuditLog(AuditLogParam.builder()
+                .actorId(actorId)
+                .action("BATCH_REASSIGN_ENGINEER")
+                .entityType("batches")
+                .entityId(batchId)
+                .changes(toJson(changeMap))
+                .ipAddress(ipAddr)
+                .userAgent(resolveUserAgent())
+                .timestamp(System.currentTimeMillis())
+                .build()));
+
+        return BaseResponse.build(toDetail(saved));
+    }
+
+    @Override
+    @Transactional
     public BaseResponse<Boolean> deleteBatch(Long batchId) {
         Long actorId = resolveActorId();
         String ipAddr = resolveClientIp();
@@ -248,6 +298,7 @@ public class BatchFacadeImpl implements BatchFacade {
         if (batch == null) {
             throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
         }
+        ensureBatchOwnerEngineer(batch, actorId);
         if (statusOf(batch) != BatchStatus.DRAFT) {
             throw new ConflictException(ErrorCode.BATCH_LOCKED);
         }
@@ -283,6 +334,7 @@ public class BatchFacadeImpl implements BatchFacade {
         if (batch == null) {
             throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
         }
+        ensureBatchOwnerEngineer(batch, actorId);
 
         BatchStatus fromStatus = statusOf(batch);
         if (fromStatus.isLocked()) {
@@ -336,10 +388,12 @@ public class BatchFacadeImpl implements BatchFacade {
 
     @Override
     public BaseResponse<CursorPageResponse<WorkerSummaryResponse>> findAssignedWorkersByBatchId(Long batchId, Long lastIndex) {
+        UserSecurityDetailsPrincipal principal = requirePrincipal();
         Batch batch = batchService.findById(batchId);
         if (batch == null) {
             throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
         }
+        ensureCanViewBatch(principal, batch);
         Long cursor = lastIndex == null || lastIndex <= 0 ? null : lastIndex;
         List<User> users = batchService.findAssignedWorkerPage(batchId, cursor, PageCriteria.LENGTH + 1);
         boolean hasMore = users.size() > PageCriteria.LENGTH;
@@ -360,6 +414,7 @@ public class BatchFacadeImpl implements BatchFacade {
         if (batch == null) {
             throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
         }
+        ensureBatchOwnerEngineer(batch, actorId);
         if (statusOf(batch).isLocked()) {
             throw new ConflictException(ErrorCode.BATCH_LOCKED);
         }
@@ -422,6 +477,7 @@ public class BatchFacadeImpl implements BatchFacade {
         if (batch == null) {
             throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
         }
+        ensureBatchOwnerEngineer(batch, actorId);
         if (statusOf(batch).isLocked()) {
             throw new ConflictException(ErrorCode.BATCH_LOCKED);
         }
@@ -485,6 +541,12 @@ public class BatchFacadeImpl implements BatchFacade {
 
     @Override
     public BaseResponse<QcResponse> getLatestQc(Long batchId) {
+        UserSecurityDetailsPrincipal principal = requirePrincipal();
+        Batch batch = batchService.findById(batchId);
+        if (batch == null) {
+            throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
+        }
+        ensureCanViewBatch(principal, batch);
         QcRecord record = qcService.getLatestQc(batchId);
         if (record == null) {
             return BaseResponse.build((QcResponse) null);
@@ -522,6 +584,9 @@ public class BatchFacadeImpl implements BatchFacade {
                 .map(Enum::name)
                 .toList();
 
+        User ownerEngineer = batch.resolveOwnerEngineer();
+        User creator = batch.getCreatedBy();
+
         return BatchDetailResponse.builder()
                 .id(batch.getId())
                 .batchCode(batch.getBatchCode())
@@ -532,13 +597,27 @@ public class BatchFacadeImpl implements BatchFacade {
                 .varietyId(variety == null ? null : variety.getId())
                 .varietyName(variety == null ? null : variety.getName())
                 .growthCycleDays(variety == null ? null : variety.getGrowthCycleDays())
+                .minBrix(variety == null ? null : variety.getMinBrix())
+                .maxBrix(variety == null ? null : variety.getMaxBrix())
+                .minWeight(variety == null ? null : variety.getMinWeight())
+                .maxWeight(variety == null ? null : variety.getMaxWeight())
+                .minIsolationDays(variety == null ? null : variety.getMinIsolationDays())
+                .toleranceMinBrix(variety == null ? null : variety.getToleranceMinBrix())
+                .toleranceMaxBrix(variety == null ? null : variety.getToleranceMaxBrix())
+                .toleranceMinWeight(variety == null ? null : variety.getToleranceMinWeight())
+                .toleranceMaxWeight(variety == null ? null : variety.getToleranceMaxWeight())
                 .startDate(batch.getStartDate())
                 .expectedHarvestDate(batch.getExpectedHarvestDate())
                 .actualHarvestDate(batch.getActualHarvestDate())
                 .quantityPlanted(batch.getQuantityPlanted())
                 .notes(batch.getNotes())
                 .pollinationDate(pollinationDate)
-                .createdBy(batch.getCreatedBy() == null ? null : batch.getCreatedBy().getId())
+                .createdBy(creator == null ? null : creator.getId())
+                .createdByName(creator == null ? null : creator.getFullName())
+                .assignedEngineerId(ownerEngineer == null ? null : ownerEngineer.getId())
+                .assignedEngineerName(ownerEngineer == null ? null : ownerEngineer.getFullName())
+                .assignedEngineerEmail(ownerEngineer == null ? null : ownerEngineer.getEmail())
+                .assignedEngineerActive(ownerEngineer == null ? null : ownerEngineer.isActive())
                 .workerCount(batchService.countAssignmentsByBatchIds(List.of(batch.getId())).getOrDefault(batch.getId(), 0L))
                 .eventCount(batchService.countEvents(batch.getId()))
                 .assignedUsers(batchService.findAssignments(batch.getId()).stream().map(BatchAssignment::getAssignee).map(this::toWorker).toList())
@@ -553,6 +632,9 @@ public class BatchFacadeImpl implements BatchFacade {
         Greenhouse greenhouse = batch.getGreenhouse();
         Variety variety = batch.getVariety();
         BatchStatus status = statusOf(batch);
+
+        User ownerEngineer = batch.resolveOwnerEngineer();
+        User creator = batch.getCreatedBy();
 
         return BatchListItemResponse.builder()
                 .id(batch.getId())
@@ -569,7 +651,12 @@ public class BatchFacadeImpl implements BatchFacade {
                 .quantityPlanted(batch.getQuantityPlanted())
                 .notes(batch.getNotes())
                 .pollinationDate(pollinationDate)
-                .createdBy(batch.getCreatedBy() == null ? null : batch.getCreatedBy().getId())
+                .createdBy(creator == null ? null : creator.getId())
+                .createdByName(creator == null ? null : creator.getFullName())
+                .assignedEngineerId(ownerEngineer == null ? null : ownerEngineer.getId())
+                .assignedEngineerName(ownerEngineer == null ? null : ownerEngineer.getFullName())
+                .assignedEngineerEmail(ownerEngineer == null ? null : ownerEngineer.getEmail())
+                .assignedEngineerActive(ownerEngineer == null ? null : ownerEngineer.isActive())
                 .workerCount(workerCount)
                 .version(batch.getVersion())
                 .createdAt(batch.getCreatedAt())
@@ -612,6 +699,56 @@ public class BatchFacadeImpl implements BatchFacade {
             throw new PermissionDeniedException(ErrorCode.PERMISSION_DENIED);
         }
         return actor;
+    }
+
+    private User requireAdmin(Long actorId) {
+        User actor = requireActor(actorId);
+        if (!hasRole(actor, RoleEnum.ADMIN)) {
+            throw new PermissionDeniedException(ErrorCode.PERMISSION_DENIED);
+        }
+        return actor;
+    }
+
+    private void applyVisibilityScope(PageCriteria criteria, UserSecurityDetailsPrincipal principal) {
+        criteria.setMineUserId(null);
+        criteria.setOwnerEngineerId(null);
+        if (hasSystemWideBatchReadRole(principal)) {
+            return;
+        }
+        if (hasRole(principal, RoleEnum.ENGINEER)) {
+            criteria.setOwnerEngineerId(principal.getId());
+            return;
+        }
+        if (hasRole(principal, RoleEnum.FARMER)) {
+            criteria.setMineUserId(principal.getId());
+        }
+    }
+
+    private void ensureCanViewBatch(UserSecurityDetailsPrincipal principal, Batch batch) {
+        if (hasSystemWideBatchReadRole(principal)) {
+            return;
+        }
+        if (hasRole(principal, RoleEnum.ENGINEER)) {
+            if (!batch.isOwnedByEngineer(principal.getId())) {
+                throw new PermissionDeniedException(ErrorCode.BATCH_NOT_ASSIGNED);
+            }
+            return;
+        }
+        if (hasRole(principal, RoleEnum.FARMER) && !batchService.isAssigned(batch.getId(), principal.getId())) {
+            throw new PermissionDeniedException(ErrorCode.BATCH_NOT_ASSIGNED);
+        }
+    }
+
+    private void ensureBatchOwnerEngineer(Batch batch, Long actorId) {
+        if (!batch.isOwnedByEngineer(actorId)) {
+            throw new PermissionDeniedException(ErrorCode.BATCH_NOT_ASSIGNED);
+        }
+    }
+
+    private static boolean hasSystemWideBatchReadRole(UserSecurityDetailsPrincipal principal) {
+        return hasRole(principal, RoleEnum.ADMIN)
+                || hasRole(principal, RoleEnum.PACKER)
+                || hasRole(principal, RoleEnum.QUALITY_CONTROL);
     }
 
     private UserSecurityDetailsPrincipal requirePrincipal() {
@@ -673,9 +810,12 @@ public class BatchFacadeImpl implements BatchFacade {
 
     @Override
     public BaseResponse<List<AuditLogResponse>> findHistory(Long batchId) {
-        if (batchService.findById(batchId) == null) {
+        UserSecurityDetailsPrincipal principal = requirePrincipal();
+        Batch batch = batchService.findById(batchId);
+        if (batch == null) {
             throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
         }
+        ensureCanViewBatch(principal, batch);
 
         List<AuditLogResponse> history =
                 auditLogService.findByEntityAndEntityId("batches", batchId, 100).stream()
@@ -727,6 +867,7 @@ public class BatchFacadeImpl implements BatchFacade {
 
         Long batchId = Optional.ofNullable(record.getBatch()).map(Batch::getId).orElse(null);
         String batchCode = Optional.ofNullable(record.getBatch()).map(Batch::getBatchCode).orElse(null);
+        Variety variety = Optional.ofNullable(record.getBatch()).map(Batch::getVariety).orElse(null);
         Long startDateMs = Optional.ofNullable(record.getBatch()).map(Batch::getStartDate).orElse(null);
         Long expectedHarvestMs = Optional.ofNullable(record.getBatch()).map(Batch::getExpectedHarvestDate).orElse(null);
         Long daysSinceSowing = startDateMs != null
@@ -753,6 +894,15 @@ public class BatchFacadeImpl implements BatchFacade {
                 .failCount(record.getFailCount())
                 .avgBrix(asDouble(testResults.get("avgBrix")))
                 .avgWeightKg(asDouble(testResults.get("avgWeightKg")))
+                .minBrix(variety == null ? null : variety.getMinBrix())
+                .maxBrix(variety == null ? null : variety.getMaxBrix())
+                .minWeight(variety == null ? null : variety.getMinWeight())
+                .maxWeight(variety == null ? null : variety.getMaxWeight())
+                .minIsolationDays(variety == null ? null : variety.getMinIsolationDays())
+                .toleranceMinBrix(variety == null ? null : variety.getToleranceMinBrix())
+                .toleranceMaxBrix(variety == null ? null : variety.getToleranceMaxBrix())
+                .toleranceMinWeight(variety == null ? null : variety.getToleranceMinWeight())
+                .toleranceMaxWeight(variety == null ? null : variety.getToleranceMaxWeight())
                 .passed(asBoolean(testResults.get("passed")))
                 .attemptNumber(asInteger(testResults.get("attemptNumber")))
                 .failureReason(asString(testResults.get("failureReason")))

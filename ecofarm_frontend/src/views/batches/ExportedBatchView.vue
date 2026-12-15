@@ -178,7 +178,6 @@ const openHistory = (row: ExportedBatch) => {
   <div>
     <PageHeader
       title="Lô đã xuất"
-      subtitle="Tình trạng tem QR và blockchain của các lô đã kích hoạt, đưa ra thị trường."
     />
 
     <EfFocusStrip

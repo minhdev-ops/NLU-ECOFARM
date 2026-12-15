@@ -190,7 +190,7 @@ public class EventFacadeImpl implements EventFacade {
         if (batch == null) {
             throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
         }
-        requireAssigned(principal, batchId);
+        requireBatchAccess(principal, batch);
 
         BatchStatus status = batch.getStatus() == null ? BatchStatus.DRAFT : batch.getStatus();
         if (status.isLocked()) {
@@ -245,7 +245,7 @@ public class EventFacadeImpl implements EventFacade {
         if (batch == null) {
             throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
         }
-        requireAssigned(principal, batchId);
+        requireBatchAccess(principal, batch);
 
         Long cursor = lastIndex == null || lastIndex <= 0 ? null : lastIndex;
         EventPageCriteria criteria = EventPageCriteria.builder()
@@ -269,10 +269,12 @@ public class EventFacadeImpl implements EventFacade {
 
         EventReviewStatus filter = reviewStatus == null ? EventReviewStatus.UNREVIEWED : reviewStatus;
         Long cursor = lastIndex == null || lastIndex <= 0 ? null : lastIndex;
+        Long ownerEngineerId = principal.hasRole(RoleEnum.ADMIN.name()) ? null : principal.getId();
         EventPageCriteria criteria = EventPageCriteria.builder()
                 .lastIndex(cursor)
                 .reviewStatus(filter)
                 .excludeRecordedById(principal.getId())
+                .ownerEngineerId(ownerEngineerId)
                 .limit(PageCriteria.LENGTH + 1)
                 .build();
         List<CultivationEvent> rows = cultivationEventService.findReviewPage(greenhouseId, criteria);
@@ -289,14 +291,15 @@ public class EventFacadeImpl implements EventFacade {
         requireEngineer(principal);
 
         EventReviewStatus filter = reviewStatus == null ? EventReviewStatus.UNREVIEWED : reviewStatus;
-        return BaseResponse.build(cultivationEventService.countReviewPage(greenhouseId, filter, principal.getId()));
+        Long ownerEngineerId = principal.hasRole(RoleEnum.ADMIN.name()) ? null : principal.getId();
+        return BaseResponse.build(cultivationEventService.countReviewPage(greenhouseId, filter, principal.getId(), ownerEngineerId));
     }
 
     @Override
     public BaseResponse<EventResponse> findEvent(Long id) {
         UserSecurityDetailsPrincipal principal = requirePrincipal();
         CultivationEvent event = loadEvent(id);
-        requireAssigned(principal, event.getBatch().getId());
+        requireBatchAccess(principal, event.getBatch());
         return BaseResponse.build(toResponse(event));
     }
 
@@ -463,6 +466,7 @@ public class EventFacadeImpl implements EventFacade {
         }
         Batch batch = original.getBatch();
         ensureNotLocked(batch);
+        requireBatchOwnerIfPresent(principal, batch);
 
         CultivationEvent superseded = cultivationEventService.findLatestAmendment(original.getId()).orElse(original);
         if (superseded.getStatus() == EventChainStatus.SUPERSEDED) {
@@ -572,6 +576,7 @@ public class EventFacadeImpl implements EventFacade {
         }
         Batch batch = event.getBatch();
         ensureNotLocked(batch);
+        requireBatchOwnerIfPresent(principal, batch);
         if (!Boolean.TRUE.equals(batchService.isAssigned(batch.getId(), worker.getId()))) {
             throw new ConflictException(ErrorCode.WORKER_NOT_ASSIGNED);
         }
@@ -630,7 +635,14 @@ public class EventFacadeImpl implements EventFacade {
 
         boolean isEngineer = principal.hasRole(RoleEnum.ENGINEER.name());
         boolean isAdmin = principal.hasRole(RoleEnum.ADMIN.name());
-        if (isEngineer || (allowAdminOverride && isAdmin)) {
+        if (allowAdminOverride && isAdmin) {
+            return;
+        }
+        if (isEngineer) {
+            Batch batch = event.getBatch();
+            if (batch != null && batch.resolveOwnerEngineer() != null && !batch.isOwnedByEngineer(principal.getId())) {
+                throw new PermissionDeniedException(ErrorCode.BATCH_NOT_ASSIGNED);
+            }
             return;
         }
 
@@ -871,6 +883,12 @@ public class EventFacadeImpl implements EventFacade {
                             List.of("Không thể bón phân khi lô chưa xuống giống hoặc đang trong giai đoạn cách ly/kiểm định"));
                 }
             }
+            case SPRAY_PESTICIDE -> {
+                if (!FERTILIZABLE_STAGES.contains(status)) {
+                    throw new UnprocessableEntityException(ErrorCode.EVENT_ORDER_INVALID,
+                            List.of("Không thể phun thuốc khi lô chưa xuống giống hoặc đang trong giai đoạn cách ly/kiểm định"));
+                }
+            }
             case IRRIGATE, PRUNE_SHOOTS -> {
                 if (!ACTIVE_CULTIVATION_STAGES.contains(status)) {
                     throw new UnprocessableEntityException(ErrorCode.EVENT_ORDER_INVALID,
@@ -918,6 +936,11 @@ public class EventFacadeImpl implements EventFacade {
         } else if (type == EventType.FRUIT_SELECTION && batch.canFire(BatchEvent.SELECT_FRUIT)) {
             batch.fire(BatchEvent.SELECT_FRUIT);
             changed = true;
+        } else if (type == EventType.FRUIT_GROWTH_CHECK
+                && status == BatchStatus.FRUIT_SELECTION
+                && batch.canFire(BatchEvent.GROW_FRUIT)) {
+            batch.fire(BatchEvent.GROW_FRUIT);
+            changed = true;
         } else if (type == EventType.NETTING && batch.canFire(BatchEvent.START_NETTING)) {
             batch.fire(BatchEvent.START_NETTING);
             changed = true;
@@ -964,7 +987,8 @@ public class EventFacadeImpl implements EventFacade {
             case TOPPING_PRUNING -> BatchStatus.TOPPING;
             case FLOWER_SELECTION -> BatchStatus.FLOWER_SELECTION;
             case POLLINATION -> BatchStatus.POLLINATED;
-            case FRUIT_SELECTION, FRUIT_GROWTH_CHECK -> BatchStatus.FRUIT_SELECTION;
+            case FRUIT_SELECTION -> BatchStatus.FRUIT_SELECTION;
+            case FRUIT_GROWTH_CHECK -> BatchStatus.FRUIT_GROWING;
             case NETTING -> BatchStatus.NETTING;
             case SWEETENING_START -> BatchStatus.SWEETENING;
             case POLLINATION_ISOLATION -> BatchStatus.QUARANTINE;
@@ -982,10 +1006,8 @@ public class EventFacadeImpl implements EventFacade {
         if (variety == null) {
             return false;
         }
-        Integer days = variety.getDaysPollinationToHarvest() != null
-                ? variety.getDaysPollinationToHarvest()
-                : variety.getGrowthCycleDays();
-        if (days == null) {
+        Integer days = variety.getGrowthCycleDays();
+        if (days == null || days <= 0) {
             return false;
         }
         long expectedHarvestMillis = Instant.ofEpochMilli(occurredAt)
@@ -1031,9 +1053,32 @@ public class EventFacadeImpl implements EventFacade {
         return principal;
     }
 
-    private void requireAssigned(UserSecurityDetailsPrincipal principal, Long batchId) {
-        if (principal.hasRole(RoleEnum.FARMER.name()) && !principal.hasRole(RoleEnum.ENGINEER.name())
-                && !Boolean.TRUE.equals(batchService.isAssigned(batchId, principal.getId()))) {
+    private void requireBatchAccess(UserSecurityDetailsPrincipal principal, Batch batch) {
+        if (batch == null) {
+            throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
+        }
+        if (principal.hasRole(RoleEnum.ADMIN.name())
+                || principal.hasRole(RoleEnum.PACKER.name())
+                || principal.hasRole(RoleEnum.QUALITY_CONTROL.name())) {
+            return;
+        }
+        if (principal.hasRole(RoleEnum.ENGINEER.name())) {
+            if (!batch.isOwnedByEngineer(principal.getId())) {
+                throw new PermissionDeniedException(ErrorCode.BATCH_NOT_ASSIGNED);
+            }
+            return;
+        }
+        if (principal.hasRole(RoleEnum.FARMER.name())
+                && !Boolean.TRUE.equals(batchService.isAssigned(batch.getId(), principal.getId()))) {
+            throw new PermissionDeniedException(ErrorCode.BATCH_NOT_ASSIGNED);
+        }
+    }
+
+    private void requireBatchOwnerIfPresent(UserSecurityDetailsPrincipal principal, Batch batch) {
+        if (principal.hasRole(RoleEnum.ADMIN.name())) {
+            return;
+        }
+        if (batch != null && batch.resolveOwnerEngineer() != null && !batch.isOwnedByEngineer(principal.getId())) {
             throw new PermissionDeniedException(ErrorCode.BATCH_NOT_ASSIGNED);
         }
     }

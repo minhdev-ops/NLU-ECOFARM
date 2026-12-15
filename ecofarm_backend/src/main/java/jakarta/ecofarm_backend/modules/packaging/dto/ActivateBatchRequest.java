@@ -19,9 +19,9 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class ActivateBatchRequest {
-    @Min(value = 1, message = "unitCount must be at least 1")
-    @Max(value = 100000, message = "unitCount must be at most 100000")
-    private Integer unitCount = 1;
+    @Min(value = 1, message = "unitCount must be at least 1 (number of fruits)")
+    @Max(value = 100000, message = "unitCount must be at most 100000 (number of fruits)")
+    private Integer unitCount;
 
     @DecimalMin(value = "0.001", message = "weightKg must be positive")
     private BigDecimal weightKg;

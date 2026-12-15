@@ -56,23 +56,37 @@ export interface Variety {
   code: string | null
   name: string
   description: string | null
-  daysPollinationToHarvest: number | null
   growthCycleDays: number | null
   minBrix: number | null
+  maxBrix: number | null
+  minWeight: number | null
+  maxWeight: number | null
   minIsolationDays: number | null
+  toleranceMinBrix: number | null
+  toleranceMaxBrix: number | null
+  toleranceMinWeight: number | null
+  toleranceMaxWeight: number | null
   active: boolean
   version: number
   batchCount: number
+  createdAt?: number | null
+  updatedAt?: number | null
 }
 
 export interface VarietyInput {
   code: string
   name: string
   description?: string | null
-  daysPollinationToHarvest?: number | null
   growthCycleDays?: number | null
-  minBrix?: number | null
+  minBrix: number
+  maxBrix: number
+  minWeight: number
+  maxWeight: number
   minIsolationDays?: number | null
+  toleranceMinBrix?: number | null
+  toleranceMaxBrix?: number | null
+  toleranceMinWeight?: number | null
+  toleranceMaxWeight?: number | null
   active?: boolean
   version?: number
 }

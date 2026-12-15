@@ -29,6 +29,8 @@ public class BatchRepositoryImpl implements BatchRepository {
         criteria.getBatchCodeKeywordFilter().ifPresent(value -> jpql.append(" AND LOWER(b.batchCode) LIKE :batchCodeKeyword"));
         criteria.getMineUserFilter().ifPresent(value ->
                 jpql.append(" AND EXISTS (SELECT a FROM BatchAssignment a WHERE a.batch = b AND a.assignee.id = :mineUserId AND (a.isActive IS NULL OR a.isActive = true))"));
+        criteria.getOwnerEngineerFilter().ifPresent(value ->
+                jpql.append(" AND (b.assignedEngineer.id = :ownerEngineerId OR (b.assignedEngineer IS NULL AND b.createdBy.id = :ownerEngineerId))"));
     }
 
     private void bindFilters(TypedQuery<?> query, PageCriteria criteria) {
@@ -37,6 +39,7 @@ public class BatchRepositoryImpl implements BatchRepository {
         criteria.getBatchCodeKeywordFilter()
                 .ifPresent(value -> query.setParameter("batchCodeKeyword", "%" + value.trim().toLowerCase() + "%"));
         criteria.getMineUserFilter().ifPresent(value -> query.setParameter("mineUserId", value));
+        criteria.getOwnerEngineerFilter().ifPresent(value -> query.setParameter("ownerEngineerId", value));
     }
 
     @Override
@@ -45,6 +48,8 @@ public class BatchRepositoryImpl implements BatchRepository {
                 SELECT b FROM Batch b
                 LEFT JOIN FETCH b.greenhouse
                 LEFT JOIN FETCH b.variety
+                LEFT JOIN FETCH b.createdBy
+                LEFT JOIN FETCH b.assignedEngineer
                 WHERE (b.isActive IS NULL OR b.isActive = true)
                 """);
         appendFilters(jpql, criteria);
@@ -74,7 +79,7 @@ public class BatchRepositoryImpl implements BatchRepository {
 
     @Override
     public Batch findById(Long id) {
-        return em.createQuery("SELECT b FROM Batch b LEFT JOIN FETCH b.greenhouse LEFT JOIN FETCH b.variety LEFT JOIN FETCH b.createdBy WHERE b.id = :id", Batch.class)
+        return em.createQuery("SELECT b FROM Batch b LEFT JOIN FETCH b.greenhouse LEFT JOIN FETCH b.variety LEFT JOIN FETCH b.createdBy LEFT JOIN FETCH b.assignedEngineer WHERE b.id = :id", Batch.class)
                 .setParameter("id", id)
                 .getResultStream()
                 .findFirst()
@@ -283,9 +288,10 @@ public class BatchRepositoryImpl implements BatchRepository {
     @Override
     public Boolean isOwnerBatch(Long batchId, Long userId) {
         TypedQuery<Long> query = em.createQuery("""
-                SELECT COUNT(a) FROM BatchAssignment a
-                WHERE a.batch.id = :batchId AND a.assigner.id = :userId
-                  AND (a.isActive IS NULL OR a.isActive = true)
+                SELECT COUNT(b) FROM Batch b
+                WHERE b.id = :batchId
+                  AND (b.assignedEngineer.id = :userId
+                       OR (b.assignedEngineer IS NULL AND b.createdBy.id = :userId))
                 """, Long.class);
         query.setParameter("batchId", batchId);
         query.setParameter("userId", userId);

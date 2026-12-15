@@ -224,16 +224,23 @@ const avgWeight = computed(() => {
   return Math.round((sum / 5) * 100) / 100
 })
 
-// Evaluation standard checks: Brix 13.0 - 15.0
+const varietyMinBrix = computed(() => latestQc.value?.minBrix ?? 13.0)
+const varietyMaxBrix = computed(() => latestQc.value?.maxBrix ?? 15.0)
+const varietyMinWeight = computed(() => latestQc.value?.minWeight ?? 1.2)
+const varietyMaxWeight = computed(() => latestQc.value?.maxWeight ?? 1.8)
+const requiredQuarantineDays = computed(
+  () => latestQc.value?.quarantineDaysRequired ?? latestQc.value?.minIsolationDays ?? 15,
+)
+
+// Evaluation standard checks from batch variety
 const brixCriteriaPassed = computed(() => {
   if (avgBrix.value === null) return null
-  return avgBrix.value >= 13.0 && avgBrix.value <= 15.0
+  return avgBrix.value >= varietyMinBrix.value && avgBrix.value <= varietyMaxBrix.value
 })
 
-// Weight 1.2 - 1.8 kg
 const weightCriteriaPassed = computed(() => {
   if (avgWeight.value === null) return null
-  return avgWeight.value >= 1.2 && avgWeight.value <= 1.8
+  return avgWeight.value >= varietyMinWeight.value && avgWeight.value <= varietyMaxWeight.value
 })
 
 // Quarantine PHI
@@ -414,7 +421,6 @@ const selectBatch = (id: number) => {
   <div>
     <PageHeader
       title="Kiểm định & thu hoạch"
-      subtitle="Đo 5 mẫu quả, đối chiếu tiêu chuẩn VietGAP và chốt kết quả cho lô."
     >
       <template #actions>
         <!-- Nút chốt kết quả nằm ở thanh lưu dính đáy form (luôn trong tầm nhìn),
@@ -600,8 +606,8 @@ const selectBatch = (id: number) => {
             class="ef-kpi__note"
             :class="{ 'ef-kpi__note--ok': brixCriteriaPassed === true, 'ef-kpi__note--warn': brixCriteriaPassed === false }"
           >
-            <template v-if="brixCriteriaPassed === true">Đạt chuẩn 13.0 – 15.0 °Bx</template>
-            <template v-else-if="brixCriteriaPassed === false">Ngoài chuẩn 13.0 – 15.0 °Bx</template>
+            <template v-if="brixCriteriaPassed === true">Đạt chuẩn {{ varietyMinBrix }} – {{ varietyMaxBrix }} °Bx</template>
+            <template v-else-if="brixCriteriaPassed === false">Ngoài chuẩn {{ varietyMinBrix }} – {{ varietyMaxBrix }} °Bx</template>
             <template v-else>Đã nhập độ ngọt {{ filledBrixCount }}/5 mẫu</template>
           </div>
         </div>
@@ -615,8 +621,8 @@ const selectBatch = (id: number) => {
             class="ef-kpi__note"
             :class="{ 'ef-kpi__note--ok': weightCriteriaPassed === true, 'ef-kpi__note--warn': weightCriteriaPassed === false }"
           >
-            <template v-if="weightCriteriaPassed === true">Chuẩn hạng A 1.2 – 1.8 kg</template>
-            <template v-else-if="weightCriteriaPassed === false">Ngoài chuẩn 1.2 – 1.8 kg</template>
+            <template v-if="weightCriteriaPassed === true">Chuẩn hạng A {{ varietyMinWeight }} – {{ varietyMaxWeight }} kg</template>
+            <template v-else-if="weightCriteriaPassed === false">Ngoài chuẩn {{ varietyMinWeight }} – {{ varietyMaxWeight }} kg</template>
             <template v-else>Đã nhập khối lượng {{ filledWeightCount }}/5 mẫu</template>
           </div>
         </div>
@@ -631,8 +637,8 @@ const selectBatch = (id: number) => {
               'ef-kpi__note--warn': quarantinePassed === false,
             }"
           >
-            <template v-if="quarantinePassed === true">An toàn xuất vườn (≥ 15 ngày)</template>
-            <template v-else-if="quarantinePassed === false">Chưa đủ điều kiện (≥ 15 ngày)</template>
+            <template v-if="quarantinePassed === true">An toàn xuất vườn (≥ {{ requiredQuarantineDays }} ngày)</template>
+            <template v-else-if="quarantinePassed === false">Chưa đủ điều kiện (≥ {{ requiredQuarantineDays }} ngày)</template>
             <template v-else>Hệ thống sẽ tính khi lưu kết quả QC</template>
           </div>
         </div>

@@ -232,7 +232,6 @@ const modalError = computed(() => formError.value || saveError.value)
   <div>
     <PageHeader
       title="Quản lý nhà màng"
-      subtitle="Mã nhà màng, tên, vị trí GPS, diện tích và trạng thái canh tác."
     >
       <template #actions>
         <BButton variant="primary" aria-label="+ Thêm nhà màng" @click="openCreate">
@@ -242,7 +241,7 @@ const modalError = computed(() => formError.value || saveError.value)
     </PageHeader>
 
     <EfFocusStrip
-      lead-label="Nhà màng (toàn hệ thống)"
+      lead-label="Nhà màng"
       :lead-value="greenhouseTotal ?? focus.total"
       :lead-hint="typeof greenhouseTotal === 'number'
         ? `Trong trang này: ${focus.active}/${focus.total} đang canh tác.`

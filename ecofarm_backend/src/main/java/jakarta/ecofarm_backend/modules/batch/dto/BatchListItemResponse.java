@@ -26,6 +26,11 @@ public class BatchListItemResponse {
     private String notes;
     private Long pollinationDate;
     private Long createdBy;
+    private String createdByName;
+    private Long assignedEngineerId;
+    private String assignedEngineerName;
+    private String assignedEngineerEmail;
+    private Boolean assignedEngineerActive;
     private Long workerCount;
     private Long version;
     private Long createdAt;

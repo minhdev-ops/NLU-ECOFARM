@@ -19,5 +19,6 @@ public class EventPageCriteria {
     private EventReviewStatus reviewStatus;
 
     private Long excludeRecordedById;
+    private Long ownerEngineerId;
     private int limit;
 }

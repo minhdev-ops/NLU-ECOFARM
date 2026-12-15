@@ -10,6 +10,7 @@ import {
   useCreateTaskMutation,
   useTasksQuery,
 } from '@/composables/useTasks'
+import type { BatchStatus } from '@/api/types/batch'
 import {
   FARMER_TASK_TYPES,
   QC_TASK_TYPES,
@@ -24,6 +25,7 @@ import {
 
 const props = defineProps<{
   batchId: number
+  batchStatus?: BatchStatus
   isEngineer: boolean
   isFarmer: boolean
   locked: boolean
@@ -81,6 +83,7 @@ const openCreate = () => {
 }
 
 const onCreate = (payload: CreateTaskInput) => {
+  if (createMutation.isPending.value) return
   createMutation.mutate(payload, { onSuccess: () => (showCreate.value = false) })
 }
 
@@ -99,6 +102,8 @@ const onComplete = (input: CompleteTaskInput) => {
 
 const cancelTarget = ref<BatchTask | null>(null)
 const cancelReason = ref('')
+const cancelReasonInput = ref<HTMLTextAreaElement | null>(null)
+const focusCancelReason = () => cancelReasonInput.value?.focus()
 const cancelOpen = computed({
   get: () => cancelTarget.value !== null,
   set: (open) => {
@@ -201,6 +206,7 @@ defineExpose({ openCreate })
     <TaskCreateModal
       v-model="showCreate"
       :batch-id="props.batchId"
+      :batch-status="props.batchStatus"
       :workers="workers"
       :is-pending="createPending"
       :error="createError"
@@ -224,6 +230,7 @@ defineExpose({ openCreate })
       :ok-disabled="!cancelReason.trim()"
       centered
       @ok.prevent="confirmCancel"
+      @shown="focusCancelReason"
     >
       <p class="small mb-2">
         Công việc: <strong>{{ cancelTarget ? typeLabel(cancelTarget.taskType) : '' }}</strong>
@@ -235,6 +242,7 @@ defineExpose({ openCreate })
         class="form-control"
         rows="3"
         placeholder="Nhập lý do hủy công việc"
+        ref="cancelReasonInput"
       />
     </BModal>
   </div>

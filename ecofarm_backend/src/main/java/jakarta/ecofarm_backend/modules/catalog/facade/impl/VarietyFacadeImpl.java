@@ -6,6 +6,7 @@ import jakarta.ecofarm_backend.common.dto.response.CursorPageResponse;
 import jakarta.ecofarm_backend.common.enums.ErrorCode;
 import jakarta.ecofarm_backend.common.exception.ConflictException;
 import jakarta.ecofarm_backend.common.exception.EntityNotFoundException;
+import jakarta.ecofarm_backend.common.exception.UnprocessableEntityException;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Variety;
 import jakarta.ecofarm_backend.infrastructure.service.VarietyService;
 import jakarta.ecofarm_backend.modules.catalog.dto.VarietyRequest;
@@ -15,11 +16,15 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 
+import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 @ApplicationScoped
 public class VarietyFacadeImpl implements VarietyFacade {
+
+    private static final int UNUSED_DAYS_POLLINATION_TO_HARVEST = -1;
 
     @Inject
     private VarietyService varietyService;
@@ -58,6 +63,8 @@ public class VarietyFacadeImpl implements VarietyFacade {
     @Override
     @Transactional
     public BaseResponse<VarietyResponse> createVariety(VarietyRequest request) {
+        validateThresholds(request);
+
         String code = request.getCode().trim().toUpperCase();
         String name = request.getName().trim();
         if (Boolean.TRUE.equals(varietyService.existsByCode(code))
@@ -65,15 +72,21 @@ public class VarietyFacadeImpl implements VarietyFacade {
             throw new ConflictException(ErrorCode.CODE_EXISTS);
         }
 
-        Integer expectedHarvestDays = resolveHarvestDays(request);
         Variety variety = Variety.builder()
                 .code(code)
                 .name(name)
                 .description(trimOrNull(request.getDescription()))
-                .daysPollinationToHarvest(expectedHarvestDays)
-                .growthCycleDays(request.getGrowthCycleDays() != null ? request.getGrowthCycleDays() : expectedHarvestDays)
+                .daysPollinationToHarvest(UNUSED_DAYS_POLLINATION_TO_HARVEST)
+                .growthCycleDays(request.getGrowthCycleDays())
                 .minBrix(request.getMinBrix())
+                .maxBrix(request.getMaxBrix())
+                .minWeight(request.getMinWeight())
+                .maxWeight(request.getMaxWeight())
                 .minIsolationDays(request.getMinIsolationDays())
+                .toleranceMinBrix(request.getToleranceMinBrix())
+                .toleranceMaxBrix(request.getToleranceMaxBrix())
+                .toleranceMinWeight(request.getToleranceMinWeight())
+                .toleranceMaxWeight(request.getToleranceMaxWeight())
                 .build();
         if (request.getActive() != null) {
             variety.setActive(request.getActive());
@@ -86,6 +99,8 @@ public class VarietyFacadeImpl implements VarietyFacade {
     @Override
     @Transactional
     public BaseResponse<VarietyResponse> updateVariety(Long id, VarietyRequest request) {
+        validateThresholds(request);
+
         Variety variety = varietyService.findById(id);
         if (variety == null) {
             throw new EntityNotFoundException(ErrorCode.VARIETY_NOT_FOUND);
@@ -132,23 +147,42 @@ public class VarietyFacadeImpl implements VarietyFacade {
     }
 
     private void applyRequest(Variety variety, VarietyRequest request, String normalizedCode) {
-        Integer expectedHarvestDays = resolveHarvestDays(request);
         variety.setCode(normalizedCode);
         variety.setName(request.getName().trim());
         variety.setDescription(trimOrNull(request.getDescription()));
-        variety.setDaysPollinationToHarvest(expectedHarvestDays);
-        variety.setGrowthCycleDays(request.getGrowthCycleDays() != null ? request.getGrowthCycleDays() : expectedHarvestDays);
+        variety.setDaysPollinationToHarvest(UNUSED_DAYS_POLLINATION_TO_HARVEST);
+        variety.setGrowthCycleDays(request.getGrowthCycleDays());
         variety.setMinBrix(request.getMinBrix());
+        variety.setMaxBrix(request.getMaxBrix());
+        variety.setMinWeight(request.getMinWeight());
+        variety.setMaxWeight(request.getMaxWeight());
         variety.setMinIsolationDays(request.getMinIsolationDays());
+        variety.setToleranceMinBrix(request.getToleranceMinBrix());
+        variety.setToleranceMaxBrix(request.getToleranceMaxBrix());
+        variety.setToleranceMinWeight(request.getToleranceMinWeight());
+        variety.setToleranceMaxWeight(request.getToleranceMaxWeight());
         if (request.getActive() != null) {
             variety.setActive(request.getActive());
         }
     }
 
-    private Integer resolveHarvestDays(VarietyRequest request) {
-        return request.getDaysPollinationToHarvest() != null
-                ? request.getDaysPollinationToHarvest()
-                : request.getGrowthCycleDays();
+    private void validateThresholds(VarietyRequest request) {
+        List<String> errors = new ArrayList<>();
+        checkMinMax(request.getMinBrix(), request.getMaxBrix(), "Minimum Brix must not exceed Maximum Brix", errors);
+        checkMinMax(request.getMinWeight(), request.getMaxWeight(), "Minimum weight must not exceed Maximum weight", errors);
+        checkMinMax(request.getToleranceMinBrix(), request.getToleranceMaxBrix(),
+                "Tolerance minimum Brix must not exceed Tolerance maximum Brix", errors);
+        checkMinMax(request.getToleranceMinWeight(), request.getToleranceMaxWeight(),
+                "Tolerance minimum weight must not exceed Tolerance maximum weight", errors);
+        if (!errors.isEmpty()) {
+            throw new UnprocessableEntityException(ErrorCode.QC_SAMPLE_VALUE_INVALID, errors);
+        }
+    }
+
+    private void checkMinMax(BigDecimal min, BigDecimal max, String message, List<String> errors) {
+        if (min != null && max != null && min.compareTo(max) > 0) {
+            errors.add(message);
+        }
     }
 
     private String trimOrNull(String value) {
@@ -156,18 +190,21 @@ public class VarietyFacadeImpl implements VarietyFacade {
     }
 
     private VarietyResponse toResponse(Variety variety, Long batchCount) {
-        Integer harvestDays = variety.getDaysPollinationToHarvest() != null
-                ? variety.getDaysPollinationToHarvest()
-                : variety.getGrowthCycleDays();
         return VarietyResponse.builder()
                 .id(variety.getId())
                 .code(variety.getCode())
                 .name(variety.getName())
                 .description(variety.getDescription())
-                .daysPollinationToHarvest(harvestDays)
-                .growthCycleDays(variety.getGrowthCycleDays() != null ? variety.getGrowthCycleDays() : harvestDays)
+                .growthCycleDays(variety.getGrowthCycleDays())
                 .minBrix(variety.getMinBrix())
+                .maxBrix(variety.getMaxBrix())
+                .minWeight(variety.getMinWeight())
+                .maxWeight(variety.getMaxWeight())
                 .minIsolationDays(variety.getMinIsolationDays())
+                .toleranceMinBrix(variety.getToleranceMinBrix())
+                .toleranceMaxBrix(variety.getToleranceMaxBrix())
+                .toleranceMinWeight(variety.getToleranceMinWeight())
+                .toleranceMaxWeight(variety.getToleranceMaxWeight())
                 .batchCount(batchCount)
                 .active(variety.isActive())
                 .version(variety.getVersion())

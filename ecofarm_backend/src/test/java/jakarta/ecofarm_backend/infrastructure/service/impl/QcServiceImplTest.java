@@ -28,6 +28,7 @@ import jakarta.ecofarm_backend.infrastructure.service.QcRecordService;
 import jakarta.ecofarm_backend.infrastructure.service.QcResult;
 import jakarta.ecofarm_backend.infrastructure.service.QcReviewCommand;
 import jakarta.ecofarm_backend.infrastructure.service.UserService;
+import jakarta.ecofarm_backend.modules.event.facade.BatchTaskFacade;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -102,6 +103,7 @@ class QcServiceImplTest {
             default -> 1;
         }));
         inject(service, "besuClient", new FailingBesuClient());
+        inject(service, "batchTaskFacade", proxy(BatchTaskFacade.class, (p, m, a) -> null));
     }
 
     private static User user(Long id, RoleEnum... roles) {
@@ -317,5 +319,109 @@ class QcServiceImplTest {
         QcResult res = service.recordQc(cmd);
         assertEquals(BatchStatus.SAMPLE_TESTING, batch.getStatus());
         assertEquals(QcRecordStatus.QC_PASSED, res.record().getStatus());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void evaluateQcUsesVarietyThresholdsAndToleranceFromEntity() {
+        Variety customVariety = Variety.builder()
+                .growthCycleDays(75)
+                .minIsolationDays(14)
+                .minBrix(new java.math.BigDecimal("15.0"))
+                .maxBrix(new java.math.BigDecimal("18.0"))
+                .minWeight(new java.math.BigDecimal("1.5"))
+                .maxWeight(new java.math.BigDecimal("2.5"))
+                .toleranceMinBrix(new java.math.BigDecimal("14.0"))
+                .toleranceMaxBrix(new java.math.BigDecimal("19.0"))
+                .toleranceMinWeight(new java.math.BigDecimal("1.2"))
+                .toleranceMaxWeight(new java.math.BigDecimal("2.8"))
+                .build();
+        Batch customBatch = Batch.builder()
+                .id(3L)
+                .batchCode("DL-CUSTOM")
+                .variety(customVariety)
+                .startDate(Instant.now().minus(60, ChronoUnit.DAYS).toEpochMilli())
+                .build();
+        QcRecordCommand cmd = new QcRecordCommand(
+                3L, List.of(), List.of(), true, null,
+                System.currentTimeMillis(), null, null, 9L, "127.0.0.1"
+        );
+
+        QcServiceImpl.QcAssessment passAssess = invokePrivate(service, "evaluateQc",
+                QcServiceImpl.EvaluateQcParam.builder()
+                        .batch(customBatch).events(List.of(isolationDaysAgo(16)))
+                        .command(cmd).currentAttempt(1).avgBrix(16.5).avgWeight(2.2).build());
+
+        assertTrue(passAssess.systemSuggestedPassed());
+        var brixMap = (java.util.Map<String, Object>) passAssess.criteriaEvaluation().get("brix");
+        var weightMap = (java.util.Map<String, Object>) passAssess.criteriaEvaluation().get("weight");
+        assertEquals("15.0 - 18.0 °Bx", brixMap.get("standardRange"));
+        assertEquals("14.0 - 19.0 °Bx", brixMap.get("toleranceRange"));
+        assertEquals(true, brixMap.get("passed"));
+        assertEquals(true, brixMap.get("withinTolerance"));
+        assertEquals("1.5 - 2.5 kg", weightMap.get("standardRange"));
+        assertEquals("1.2 - 2.8 kg", weightMap.get("toleranceRange"));
+        assertEquals(true, weightMap.get("passed"));
+        assertEquals(true, weightMap.get("withinTolerance"));
+
+        QcServiceImpl.QcAssessment tolAssess = invokePrivate(service, "evaluateQc",
+                QcServiceImpl.EvaluateQcParam.builder()
+                        .batch(customBatch).events(List.of(isolationDaysAgo(16)))
+                        .command(cmd).currentAttempt(1).avgBrix(14.5).avgWeight(1.3).build());
+
+        assertFalse(tolAssess.systemSuggestedPassed());
+        var brixTolMap = (java.util.Map<String, Object>) tolAssess.criteriaEvaluation().get("brix");
+        var weightTolMap = (java.util.Map<String, Object>) tolAssess.criteriaEvaluation().get("weight");
+        assertEquals(false, brixTolMap.get("passed"));
+        assertEquals(true, brixTolMap.get("withinTolerance"));
+        assertEquals(false, weightTolMap.get("passed"));
+        assertEquals(true, weightTolMap.get("withinTolerance"));
+    }
+
+    @Test
+    void recordQcCountsPassingSamplesUsingVarietyThresholds() {
+        Variety customVariety = Variety.builder()
+                .minBrix(new java.math.BigDecimal("16.0"))
+                .maxBrix(new java.math.BigDecimal("18.0"))
+                .minWeight(new java.math.BigDecimal("2.0"))
+                .maxWeight(new java.math.BigDecimal("3.0"))
+                .build();
+        batch.setVariety(customVariety);
+        batch.applyStatus(BatchStatus.QUARANTINE);
+        QcRecordCommand cmd = new QcRecordCommand(
+                1L,
+                List.of(16.5, 17.0, 17.5, 14.0, 16.0),
+                List.of(2.2, 2.5, 2.8, 1.5, 2.1),
+                true, null, System.currentTimeMillis(), "ok", null, 9L, "127.0.0.1"
+        );
+        QcResult res = service.recordQc(cmd);
+        assertEquals(4, res.record().getPassCount());
+        assertEquals(1, res.record().getFailCount());
+    }
+
+    @Test
+    void harvestKeepsBesuTxHashEvenWhenBlockNumberLookupFails() {
+        pendingRecord.applyStatus(QcRecordStatus.QC_PASSED);
+        java.util.List<jakarta.ecofarm_backend.infrastructure.persistence.entity.OutboxEvent> outboxes = new java.util.ArrayList<>();
+        inject(service, "outboxEventService", proxy(OutboxEventService.class, (p, m, a) -> switch (m.getName()) {
+            case "findNextSeqByBatchIdHash" -> 1;
+            case "persist" -> {
+                outboxes.add((jakarta.ecofarm_backend.infrastructure.persistence.entity.OutboxEvent) a[0]);
+                yield null;
+            }
+            default -> 1;
+        }));
+        inject(service, "besuClient", new BesuClient() {
+            @Override public String sendTransaction(String data) { return "0xHARVEST_TX"; }
+            @Override public long getCurrentBlockNumber() throws IOException { throw new IOException("block lookup hiccup"); }
+        });
+
+        HarvestResult result = service.harvestBatch(new HarvestCommand(1L, System.currentTimeMillis(), 100, "Zone A", "ok", 9L, "127.0.0.1"));
+
+        assertEquals("0xHARVEST_TX", result.besuTxHash());
+        assertNull(result.besuBlockNumber());
+        assertEquals(1, outboxes.size());
+        assertEquals(jakarta.ecofarm_backend.infrastructure.persistence.entity.OutboxEvent.OutboxStatus.SUCCESS,
+                outboxes.get(0).getStatus());
     }
 }

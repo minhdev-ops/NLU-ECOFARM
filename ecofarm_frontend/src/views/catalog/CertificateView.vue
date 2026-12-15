@@ -247,7 +247,6 @@ const resetFilter = () => {
   <div>
     <PageHeader
       title="Quản lý chứng nhận"
-      subtitle="VietGAP, GlobalGAP và Organic — theo dõi hiệu lực và cảnh báo gia hạn."
     >
       <template #actions>
         <BButton variant="primary" aria-label="+ Thêm chứng nhận" @click="openCreate">

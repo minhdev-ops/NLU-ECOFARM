@@ -8,8 +8,13 @@ export const useAnchorStatusQuery = (batchId: Ref<number>) =>
     queryKey: ['anchor-status', batchId],
     queryFn: () => batchService.getAnchorStatus(batchId.value).then((r) => r.data),
     refetchInterval: (query) => {
-      const status = query.state.data?.batchStatus
-      return status === 'ANCHORING' ? 3000 : false
+      const data = query.state.data
+      const status = data?.batchStatus
+      const pub = data?.publicChain
+      const hasPendingPublicTx =
+        Boolean(pub?.blockchainTxHash || pub?.txHash) &&
+        (pub?.status === 'SUBMITTED' || pub?.status === 'PENDING')
+      return status === 'ANCHORING' || hasPendingPublicTx ? 3000 : false
     },
   })
 

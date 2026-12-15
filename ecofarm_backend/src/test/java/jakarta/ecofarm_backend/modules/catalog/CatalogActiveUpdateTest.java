@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.ecofarm_backend.common.enums.ErrorCode;
 import jakarta.ecofarm_backend.common.enums.GreenhouseStatus;
 import jakarta.ecofarm_backend.common.exception.ConflictException;
+import jakarta.ecofarm_backend.common.exception.UnprocessableEntityException;
 import jakarta.ecofarm_backend.common.exception.EntityNotFoundException;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Batch;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Certificate;
@@ -36,7 +37,7 @@ class CatalogActiveUpdateTest {
             .id(1L).code("GH-01").name("Greenhouse").location("Zone A").status(GreenhouseStatus.ACTIVE).version(3L).build();
     private final Variety variety = Variety.builder()
             .id(2L).code("VAR-01").name("Variety").description("Melon")
-            .daysPollinationToHarvest(45).growthCycleDays(75)
+            .daysPollinationToHarvest(-1).growthCycleDays(75)
             .minBrix(new java.math.BigDecimal("14.0")).minIsolationDays(15)
             .version(3L).build();
     private final Certificate certificate = Certificate.builder()
@@ -194,7 +195,7 @@ class CatalogActiveUpdateTest {
                 "{\"code\":\"GH-NEW\",\"name\":\"Greenhouse\",\"location\":\"Zone A\",\"status\":\"ACTIVE\",\"version\":3}",
                 GreenhouseRequest.class);
         VarietyRequest va = mapper.readValue(
-                "{\"code\":\"VAR-NEW\",\"name\":\"Variety\",\"daysPollinationToHarvest\":45,\"minBrix\":14.0,\"minIsolationDays\":15,\"version\":3}",
+                "{\"code\":\"VAR-NEW\",\"name\":\"Variety\",\"growthCycleDays\":75,\"minBrix\":14.0,\"minIsolationDays\":15,\"version\":3}",
                 VarietyRequest.class);
         assertEquals(ErrorCode.CATALOG_CODE_LOCKED.getCode(),
                 assertThrows(ConflictException.class, () -> greenhouseFacade.updateGreenhouse(1L, gh)).getCode());
@@ -207,9 +208,29 @@ class CatalogActiveUpdateTest {
     void varietyMapsExtendedFields() throws Exception {
         var created = varietyFacade.createVariety(varietyRequest(null)).getData();
         assertEquals("VAR-01", created.getCode());
-        assertEquals(45, created.getDaysPollinationToHarvest());
+        assertEquals(75, created.getGrowthCycleDays());
         assertEquals(new java.math.BigDecimal("14.0"), created.getMinBrix());
+        assertEquals(new java.math.BigDecimal("16.5"), created.getMaxBrix());
+        assertEquals(new java.math.BigDecimal("1.2"), created.getMinWeight());
+        assertEquals(new java.math.BigDecimal("2.0"), created.getMaxWeight());
         assertEquals(15, created.getMinIsolationDays());
+        assertEquals(new java.math.BigDecimal("13.0"), created.getToleranceMinBrix());
+        assertEquals(new java.math.BigDecimal("17.0"), created.getToleranceMaxBrix());
+        assertEquals(new java.math.BigDecimal("1.0"), created.getToleranceMinWeight());
+        assertEquals(new java.math.BigDecimal("2.2"), created.getToleranceMaxWeight());
+    }
+
+    @Test
+    void varietyRejectsInvalidMinMaxRange() throws Exception {
+        VarietyRequest invalid = mapper.readValue(
+                "{\"code\":\"VAR-BAD\",\"name\":\"Bad Variety\",\"growthCycleDays\":75,"
+                        + "\"minBrix\":18.0,\"maxBrix\":14.0,\"minWeight\":2.5,\"maxWeight\":1.5}",
+                VarietyRequest.class);
+        UnprocessableEntityException ex = assertThrows(UnprocessableEntityException.class,
+                () -> varietyFacade.createVariety(invalid));
+        assertEquals(ErrorCode.QC_SAMPLE_VALUE_INVALID.getCode(), ex.getCode());
+        assertEquals(2, ex.getErrors().size());
+        assertEquals(0, saves);
     }
 
     private GreenhouseRequest greenhouseRequest(Boolean active) throws Exception {
@@ -218,7 +239,9 @@ class CatalogActiveUpdateTest {
     }
 
     private VarietyRequest varietyRequest(Boolean active) throws Exception {
-        return mapper.readValue("{\"code\":\"VAR-01\",\"name\":\"Variety\",\"description\":\"Melon\",\"daysPollinationToHarvest\":45,\"growthCycleDays\":75,\"minBrix\":14.0,\"minIsolationDays\":15,\"version\":3"
+        return mapper.readValue("{\"code\":\"VAR-01\",\"name\":\"Variety\",\"description\":\"Melon\",\"growthCycleDays\":75,"
+                + "\"minBrix\":14.0,\"maxBrix\":16.5,\"minWeight\":1.2,\"maxWeight\":2.0,\"minIsolationDays\":15,"
+                + "\"toleranceMinBrix\":13.0,\"toleranceMaxBrix\":17.0,\"toleranceMinWeight\":1.0,\"toleranceMaxWeight\":2.2,\"version\":3"
                 + activeField(active) + "}", VarietyRequest.class);
     }
 

@@ -177,8 +177,6 @@ onMounted(() => {
   <div class="ef-page">
     <PageHeader
       :title="batch?.batchCode ? `Mã QR của lô ${batch.batchCode}` : 'Danh sách mã QR'"
-      subtitle="Mỗi tem tương ứng một đơn vị đóng gói. Tạo thêm tem khi phát sinh, có ghi lý do."
-      :breadcrumb="['Lô đã xuất kho', 'Mã QR']"
     >
       <template #actions>
         <div class="qr-head-actions">

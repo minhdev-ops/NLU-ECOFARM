@@ -62,8 +62,9 @@ public class CultivationEventRepositoryImpl implements CultivationEventRepositor
     public List<CultivationEvent> findReviewPage(Long greenhouseId, EventPageCriteria criteria) {
         Long lastIndex = criteria.getLastIndex();
         EventReviewStatus reviewStatus = criteria.getReviewStatus();
+        Long ownerEngineerId = criteria.getOwnerEngineerId();
         StringBuilder jpql = new StringBuilder(
-                "select distinct e from CultivationEvent e left join fetch e.batch left join fetch e.batch.greenhouse left join fetch e.recordedBy"
+                "select distinct e from CultivationEvent e left join fetch e.batch left join fetch e.batch.greenhouse left join fetch e.batch.createdBy left join fetch e.batch.assignedEngineer left join fetch e.recordedBy"
                         + " where (e.isActive is null or e.isActive = true)");
         if (reviewStatus != null) {
             jpql.append(" and e.reviewStatus = :reviewStatus");
@@ -74,6 +75,9 @@ public class CultivationEventRepositoryImpl implements CultivationEventRepositor
                     jpql.append(" and (e.recordedBy is null or e.recordedBy.id <> :excludeRecordedById)");
                 }
             }
+        }
+        if (ownerEngineerId != null) {
+            jpql.append(" and (e.pendingApprover.id = :ownerEngineerId or e.batch.assignedEngineer.id = :ownerEngineerId or (e.batch.assignedEngineer is null and e.batch.createdBy.id = :ownerEngineerId))");
         }
         if (lastIndex != null) {
             jpql.append(" and e.id < :lastIndex");
@@ -93,6 +97,9 @@ public class CultivationEventRepositoryImpl implements CultivationEventRepositor
                 }
             }
         }
+        if (ownerEngineerId != null) {
+            query.setParameter("ownerEngineerId", ownerEngineerId);
+        }
         if (lastIndex != null) {
             query.setParameter("lastIndex", lastIndex);
         }
@@ -104,6 +111,11 @@ public class CultivationEventRepositoryImpl implements CultivationEventRepositor
 
     @Override
     public Long countReviewPage(Long greenhouseId, EventReviewStatus reviewStatus, Long excludeRecordedById) {
+        return countReviewPage(greenhouseId, reviewStatus, excludeRecordedById, null);
+    }
+
+    @Override
+    public Long countReviewPage(Long greenhouseId, EventReviewStatus reviewStatus, Long excludeRecordedById, Long ownerEngineerId) {
         StringBuilder jpql = new StringBuilder(
                 "select count(distinct e) from CultivationEvent e where (e.isActive is null or e.isActive = true)");
         if (reviewStatus != null) {
@@ -114,6 +126,9 @@ public class CultivationEventRepositoryImpl implements CultivationEventRepositor
                     jpql.append(" and (e.recordedBy is null or e.recordedBy.id <> :excludeRecordedById)");
                 }
             }
+        }
+        if (ownerEngineerId != null) {
+            jpql.append(" and (e.pendingApprover.id = :ownerEngineerId or e.batch.assignedEngineer.id = :ownerEngineerId or (e.batch.assignedEngineer is null and e.batch.createdBy.id = :ownerEngineerId))");
         }
         if (greenhouseId != null) {
             jpql.append(" and e.batch.greenhouse.id = :greenhouseId");
@@ -127,6 +142,9 @@ public class CultivationEventRepositoryImpl implements CultivationEventRepositor
                     query.setParameter("excludeRecordedById", excludeRecordedById);
                 }
             }
+        }
+        if (ownerEngineerId != null) {
+            query.setParameter("ownerEngineerId", ownerEngineerId);
         }
         if (greenhouseId != null) {
             query.setParameter("greenhouseId", greenhouseId);
@@ -146,7 +164,7 @@ public class CultivationEventRepositoryImpl implements CultivationEventRepositor
     @Override
     public Optional<CultivationEvent> findById(Long id) {
         List<CultivationEvent> rows = em.createQuery(
-                "select distinct e from CultivationEvent e left join fetch e.batch left join fetch e.batch.greenhouse left join fetch e.recordedBy where e.id = :id",
+                "select distinct e from CultivationEvent e left join fetch e.batch left join fetch e.batch.greenhouse left join fetch e.batch.createdBy left join fetch e.batch.assignedEngineer left join fetch e.recordedBy where e.id = :id",
                 CultivationEvent.class).setParameter("id", id).getResultList();
         return rows.stream().findFirst();
     }

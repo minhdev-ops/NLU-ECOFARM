@@ -63,6 +63,7 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
             EventType.POLLINATION_ISOLATION,
             EventType.IRRIGATE,
             EventType.FERTILIZE_IRRIGATE,
+            EventType.SPRAY_PESTICIDE,
             EventType.PRUNE_SHOOTS,
             EventType.NOTE
     );
@@ -100,6 +101,9 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
         if (batch == null) {
             throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
         }
+        if (!principal.hasRole(RoleEnum.ADMIN.name()) && !batch.isOwnedByEngineer(principal.getId())) {
+            throw new PermissionDeniedException(ErrorCode.BATCH_NOT_ASSIGNED);
+        }
         if (isLocked(batch)) {
             throw new ConflictException(ErrorCode.BATCH_LOCKED);
         }
@@ -115,6 +119,7 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
             if (!isQc) {
                 throw new ConflictException(ErrorCode.WORKER_INVALID_ROLE);
             }
+            validateQcTaskStage(taskType, batch);
         } else if (FARMER_TASK_TYPES.contains(taskType)) {
             boolean isFarmer = worker.getRoles().stream().anyMatch(r -> r.getRoleName() == RoleEnum.FARMER);
             if (!isFarmer) {
@@ -122,6 +127,9 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
             }
             if (!Boolean.TRUE.equals(batchService.isAssigned(batchId, worker.getId()))) {
                 throw new ConflictException(ErrorCode.WORKER_NOT_ASSIGNED);
+            }
+            if (eventFacade != null) {
+                eventFacade.validateStageForCreation(taskType, batch);
             }
         } else {
             throw new UnprocessableEntityException(ErrorCode.EVENT_SCHEMA_INVALID,
@@ -179,6 +187,14 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
         Batch batch = batchService.findById(batchId);
         if (batch == null) {
             throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
+        }
+
+        boolean engineerOnly = principal.hasRole(RoleEnum.ENGINEER.name())
+                && !principal.hasRole(RoleEnum.ADMIN.name())
+                && !principal.hasRole(RoleEnum.PACKER.name())
+                && !principal.hasRole(RoleEnum.QUALITY_CONTROL.name());
+        if (engineerOnly && !batch.isOwnedByEngineer(principal.getId())) {
+            throw new PermissionDeniedException(ErrorCode.BATCH_NOT_ASSIGNED);
         }
 
         boolean farmerOnly = principal.hasRole(RoleEnum.FARMER.name())
@@ -248,6 +264,11 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
         requireEngineer(principal);
         BatchTask task = batchTaskService.findById(taskId)
                 .orElseThrow(() -> new EntityNotFoundException(ErrorCode.TASK_NOT_FOUND));
+        if (!principal.hasRole(RoleEnum.ADMIN.name())
+                && task.getBatch() != null
+                && !task.getBatch().isOwnedByEngineer(principal.getId())) {
+            throw new PermissionDeniedException(ErrorCode.BATCH_NOT_ASSIGNED);
+        }
         if (task.getStatus() != TaskStatus.ASSIGNED) {
             throw new ConflictException(ErrorCode.TASK_ALREADY_COMPLETED);
         }
@@ -301,6 +322,20 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
             return OffsetDateTime.parse(raw).toInstant().toEpochMilli();
         } catch (DateTimeParseException e) {
             throw new UnprocessableEntityException(ErrorCode.EVENT_SCHEMA_INVALID, List.of("occurredAt không hợp lệ"));
+        }
+    }
+
+    private void validateQcTaskStage(EventType taskType, Batch batch) {
+        BatchStatus status = batch.getStatus() == null ? BatchStatus.DRAFT : batch.getStatus();
+        if (taskType == EventType.START_SAMPLE_TESTING
+                && status != BatchStatus.QUARANTINE
+                && status != BatchStatus.SAMPLE_TESTING) {
+            throw new UnprocessableEntityException(ErrorCode.EVENT_ORDER_INVALID,
+                    List.of("Lấy mẫu kiểm định chỉ giao khi lô đang cách ly (QUARANTINE) hoặc lấy mẫu (SAMPLE_TESTING)"));
+        }
+        if (taskType == EventType.HARVEST && status != BatchStatus.SAMPLE_TESTING) {
+            throw new UnprocessableEntityException(ErrorCode.EVENT_ORDER_INVALID,
+                    List.of("Thu hoạch chỉ giao khi lô đang ở giai đoạn kiểm định (SAMPLE_TESTING)"));
         }
     }
 

@@ -31,4 +31,8 @@ public interface PackagingFacade {
     BaseResponse<CursorPageResponse<ExportedBatchResponse>> findExportedBatches(ExportedBatchCriteria criteria);
 
     BaseResponse<java.util.List<QrExportHistoryResponse>> findQrExportHistory(Long batchId);
+
+    BaseResponse<ActivateResponse> activateBatchV2(Long batchId, ActivateBatchRequest request, ActorContext actor);
+
+    BaseResponse<java.util.List<QrLabelResponse>> listQrLabelsV2(Long batchId);
 }
