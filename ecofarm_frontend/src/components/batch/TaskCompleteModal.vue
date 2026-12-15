@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import EfDatePicker from '@/components/common/EfDatePicker.vue'
 import EfSelect from '@/components/common/EfSelect.vue'
+import { FIELD_OPTION_LABELS } from '@/api/types/event'
 import { TASK_FIELDS, TASK_TYPE_LABELS, type BatchTask, type CompleteTaskInput } from '@/api/types/task'
 
 const props = defineProps<{
@@ -27,7 +28,8 @@ const notes = ref('')
 
 const fields = computed(() => (props.task ? TASK_FIELDS[props.task.taskType] ?? [] : []))
 
-const asOptions = (options?: string[]) => (options ?? []).map((o) => ({ value: o, label: o }))
+const asOptions = (options?: string[]) =>
+  (options ?? []).map((o) => ({ value: o, label: FIELD_OPTION_LABELS[o] ?? o }))
 
 const canComplete = computed(() =>
   fields.value.every((f) => {

@@ -17,7 +17,7 @@ const emit = defineEmits<{
 }>()
 
 const unitCount = ref(props.defaultUnitCount || 1)
-const publishPublic = ref(false)
+const publishPublic = ref(true)
 
 const onConfirm = () => {
   emit('confirm', { unitCount: unitCount.value, publishPublic: publishPublic.value })

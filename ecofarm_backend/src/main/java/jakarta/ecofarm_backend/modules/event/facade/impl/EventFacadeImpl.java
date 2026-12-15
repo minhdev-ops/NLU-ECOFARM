@@ -873,6 +873,12 @@ public class EventFacadeImpl implements EventFacade {
                             List.of("Không thể bón phân khi lô chưa xuống giống hoặc đang trong giai đoạn cách ly/kiểm định"));
                 }
             }
+            case SPRAY_PESTICIDE -> {
+                if (!FERTILIZABLE_STAGES.contains(status)) {
+                    throw new UnprocessableEntityException(ErrorCode.EVENT_ORDER_INVALID,
+                            List.of("Không thể phun thuốc khi lô chưa xuống giống hoặc đang trong giai đoạn cách ly/kiểm định"));
+                }
+            }
             case IRRIGATE, PRUNE_SHOOTS -> {
                 if (!ACTIVE_CULTIVATION_STAGES.contains(status)) {
                     throw new UnprocessableEntityException(ErrorCode.EVENT_ORDER_INVALID,
@@ -920,6 +926,11 @@ public class EventFacadeImpl implements EventFacade {
         } else if (type == EventType.FRUIT_SELECTION && batch.canFire(BatchEvent.SELECT_FRUIT)) {
             batch.fire(BatchEvent.SELECT_FRUIT);
             changed = true;
+        } else if (type == EventType.FRUIT_GROWTH_CHECK
+                && status == BatchStatus.FRUIT_SELECTION
+                && batch.canFire(BatchEvent.GROW_FRUIT)) {
+            batch.fire(BatchEvent.GROW_FRUIT);
+            changed = true;
         } else if (type == EventType.NETTING && batch.canFire(BatchEvent.START_NETTING)) {
             batch.fire(BatchEvent.START_NETTING);
             changed = true;
@@ -966,7 +977,8 @@ public class EventFacadeImpl implements EventFacade {
             case TOPPING_PRUNING -> BatchStatus.TOPPING;
             case FLOWER_SELECTION -> BatchStatus.FLOWER_SELECTION;
             case POLLINATION -> BatchStatus.POLLINATED;
-            case FRUIT_SELECTION, FRUIT_GROWTH_CHECK -> BatchStatus.FRUIT_SELECTION;
+            case FRUIT_SELECTION -> BatchStatus.FRUIT_SELECTION;
+            case FRUIT_GROWTH_CHECK -> BatchStatus.FRUIT_GROWING;
             case NETTING -> BatchStatus.NETTING;
             case SWEETENING_START -> BatchStatus.SWEETENING;
             case POLLINATION_ISOLATION -> BatchStatus.QUARANTINE;

@@ -2,11 +2,10 @@
 import { computed, ref, watch } from 'vue'
 import EfDatePicker from '@/components/common/EfDatePicker.vue'
 import EfSelect from '@/components/common/EfSelect.vue'
-import { dateInputToEpochMs } from '@/api/types/batch'
+import { dateInputToEpochMs, type BatchStatus } from '@/api/types/batch'
 import {
-  FARMER_TASK_TYPES,
-  QC_TASK_TYPES,
   TASK_TYPE_LABELS,
+  allowedTaskTypesForStatus,
   type CreateTaskInput,
   type TaskType,
 } from '@/api/types/task'
@@ -15,6 +14,7 @@ import { useAssignedWorkersQuery } from '@/composables/useBatches'
 const props = defineProps<{
   modelValue: boolean
   batchId: number
+  batchStatus?: BatchStatus
   workers: { id: number; fullName: string }[]
   isPending?: boolean
   error?: Error | null
@@ -42,10 +42,12 @@ const workerOptionItems = computed(() => {
     .map((w) => ({ value: w.id, label: w.fullName }))
 })
 const taskTypeOptions = computed(() => {
-  const types = selectedRole.value === 'FARMER' ? FARMER_TASK_TYPES : QC_TASK_TYPES
+  const types = allowedTaskTypesForStatus(props.batchStatus, selectedRole.value)
   return types.map((t) => ({ value: t, label: TASK_TYPE_LABELS[t] ?? t }))
 })
 const canConfirm = computed(() => workerId.value !== null && taskType.value !== '')
+const submitting = ref(false)
+const isSubmitting = computed(() => Boolean(props.isPending) || submitting.value)
 
 watch(selectedRole, () => {
   taskType.value = ''
@@ -53,8 +55,18 @@ watch(selectedRole, () => {
 })
 
 watch(
+  () => props.batchStatus,
+  () => {
+    if (taskType.value && !taskTypeOptions.value.some((o) => o.value === taskType.value)) {
+      taskType.value = ''
+    }
+  },
+)
+
+watch(
   () => props.modelValue,
   (open) => {
+    submitting.value = false
     if (open) {
       workerId.value = null
       taskType.value = ''
@@ -64,8 +76,23 @@ watch(
   },
 )
 
+watch(
+  () => props.isPending,
+  (pending) => {
+    if (!pending) submitting.value = false
+  },
+)
+
+watch(
+  () => props.error,
+  () => {
+    submitting.value = false
+  },
+)
+
 const onConfirm = () => {
-  if (workerId.value === null || taskType.value === '') return
+  if (isSubmitting.value || workerId.value === null || taskType.value === '') return
+  submitting.value = true
   emit('confirm', {
     workerId: workerId.value,
     taskType: taskType.value,
@@ -81,8 +108,8 @@ const onConfirm = () => {
     title="Giao việc"
     ok-title="Giao việc"
     cancel-title="Hủy"
-    :ok-loading="isPending"
-    :ok-disabled="!canConfirm"
+    :ok-loading="isSubmitting"
+    :ok-disabled="!canConfirm || isSubmitting"
     @ok.prevent="onConfirm"
     centered
     no-trap
@@ -118,6 +145,13 @@ const onConfirm = () => {
           placeholder="Chọn loại công việc"
           :options="taskTypeOptions"
         />
+        <p v-if="taskTypeOptions.length === 0" class="ef-help mb-0 mt-1">
+          {{
+            selectedRole === 'QUALITY_CONTROL'
+              ? 'Kiểm định chỉ giao được khi lô ở giai đoạn Cách ly (PHI) hoặc Lấy mẫu & QC.'
+              : 'Không có công việc phù hợp với trạng thái hiện tại của lô.'
+          }}
+        </p>
       </div>
       <div>
         <span class="ef-label d-block">Hạn hoàn thành (tuỳ chọn)</span>

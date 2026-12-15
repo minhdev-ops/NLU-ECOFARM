@@ -4,6 +4,7 @@ export type EventType =
   | 'SOWING'
   | 'POLLINATION'
   | 'FERTILIZE_IRRIGATE'
+  | 'SPRAY_PESTICIDE'
   | 'POLLINATION_ISOLATION'
   | 'BRIX_MEASUREMENT'
   | 'HARVEST'
@@ -134,6 +135,7 @@ export const LOG_EVENT_TYPES = [
   'SWEETENING_START',
   'IRRIGATE',
   'FERTILIZE_IRRIGATE',
+  'SPRAY_PESTICIDE',
   'PRUNE_SHOOTS',
   'POLLINATION_ISOLATION',
   'NOTE',
@@ -143,6 +145,7 @@ export const EVENT_TYPE_LABELS: Record<EventType, string> = {
   POLLINATION: 'Thụ phấn',
   IRRIGATE: 'Tưới nước',
   FERTILIZE_IRRIGATE: 'Bón phân',
+  SPRAY_PESTICIDE: 'Phun thuốc',
   PRUNE_SHOOTS: 'Tỉa chồi',
   GROWTH_MILESTONE: 'Ra lá',
   VINE_TRAINING: 'Quấn dây',
@@ -168,6 +171,7 @@ export const EVENT_TYPE_ICONS: Record<string, string> = {
   POLLINATION: 'seedling',
   IRRIGATE: 'droplet',
   FERTILIZE_IRRIGATE: 'leaf',
+  SPRAY_PESTICIDE: 'droplet',
   PRUNE_SHOOTS: 'scissors',
   GROWTH_MILESTONE: 'seedling',
   VINE_TRAINING: 'seedling',
@@ -231,6 +235,12 @@ export const EVENT_FIELDS: Record<
     { key: 'unit', label: 'Đơn vị', type: 'select', options: ['kg', 'l'] },
     { key: 'appliedAt', label: 'Thời điểm', type: 'datetime-local' },
   ],
+  SPRAY_PESTICIDE: [
+    { key: 'pesticideName', label: 'Tên thuốc', type: 'text' },
+    { key: 'dosage', label: 'Liều lượng', type: 'number' },
+    { key: 'unit', label: 'Đơn vị', type: 'select', options: ['ml', 'g'] },
+    { key: 'appliedAt', label: 'Thời điểm phun', type: 'datetime-local' },
+  ],
   PRUNE_SHOOTS: [
     { key: 'shootsRemoved', label: 'Số chồi đã tỉa', type: 'number' },
     { key: 'note', label: 'Ghi chú', type: 'text' },
@@ -290,6 +300,8 @@ export const FIELD_OPTION_LABELS: Record<string, string> = {
   bee: 'Ong thụ phấn',
   kg: 'kg',
   l: 'lít',
+  ml: 'ml',
+  g: 'g',
 }
 
 const FERTILIZABLE = new Set<BatchStatus>([
@@ -325,7 +337,7 @@ export const allowedEventTypesForStatus = (status: BatchStatus): EventType[] => 
   if (status === 'FRUIT_GROWING') allowed.push('NETTING')
   if (status === 'NETTING') allowed.push('SWEETENING_START')
   if (ACTIVE_CULTIVATION.has(status)) allowed.push('IRRIGATE', 'PRUNE_SHOOTS')
-  if (FERTILIZABLE.has(status)) allowed.push('FERTILIZE_IRRIGATE')
+  if (FERTILIZABLE.has(status)) allowed.push('FERTILIZE_IRRIGATE', 'SPRAY_PESTICIDE')
   if (status === 'SWEETENING' || status === 'QUARANTINE') allowed.push('POLLINATION_ISOLATION')
   allowed.push('NOTE')
   return allowed

@@ -31,8 +31,10 @@ import jakarta.ecofarm_backend.infrastructure.service.UserService;
 import jakarta.ecofarm_backend.infrastructure.service.impl.EventSchemaServiceImpl;
 import jakarta.ecofarm_backend.modules.batch.dto.BatchDetailResponse;
 import jakarta.ecofarm_backend.modules.batch.dto.TransitionBatchStatusRequest;
+import jakarta.ecofarm_backend.modules.event.dto.BatchTaskResponse;
 import jakarta.ecofarm_backend.modules.event.dto.CompleteTaskRequest;
 import jakarta.ecofarm_backend.modules.event.dto.CreateEventRequest;
+import jakarta.ecofarm_backend.modules.event.dto.CreateTaskRequest;
 import jakarta.ecofarm_backend.modules.event.dto.EventResponse;
 import jakarta.ecofarm_backend.modules.event.facade.impl.BatchTaskFacadeImpl;
 import jakarta.ecofarm_backend.modules.event.facade.impl.EventFacadeImpl;
@@ -52,13 +54,16 @@ import static org.junit.jupiter.api.Assertions.*;
 class BatchStatusTransitionTest {
     private BatchFacadeImpl batchFacade;
     private EventFacadeImpl eventFacade;
-    private BatchTaskFacadeImpl taskFacade;
+    private BatchTaskFacadeImpl batchTaskFacade;
     private BatchService batchService;
     private Batch batch;
     private BatchTask task;
     private User engineer;
+    private User farmer;
+    private User qcUser;
     private CultivationEvent unreviewedEvent;
     private final List<OutboxEvent> outboxEvents = new ArrayList<>();
+    private final List<BatchTask> savedTasks = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -68,7 +73,22 @@ class BatchStatusTransitionTest {
                 .id(10L)
                 .email("eng@ecofarm.local")
                 .fullName("Engineer")
+                .isActive(true)
                 .roles(List.of(Role.builder().roleName(RoleEnum.ENGINEER).build()))
+                .build();
+        farmer = User.builder()
+                .id(20L)
+                .email("farmer@ecofarm.local")
+                .fullName("Farmer")
+                .isActive(true)
+                .roles(List.of(Role.builder().roleName(RoleEnum.FARMER).build()))
+                .build();
+        qcUser = User.builder()
+                .id(30L)
+                .email("qc@ecofarm.local")
+                .fullName("QC")
+                .isActive(true)
+                .roles(List.of(Role.builder().roleName(RoleEnum.QUALITY_CONTROL).build()))
                 .build();
         batch = Batch.builder()
                 .id(100L)
@@ -87,7 +107,9 @@ class BatchStatusTransitionTest {
                 .worker(engineer)
                 .status(TaskStatus.ASSIGNED)
                 .build();
+        unreviewedEvent = null;
         outboxEvents.clear();
+        savedTasks.clear();
 
         batchService = proxy(BatchService.class, (p, m, a) -> switch (m.getName()) {
             case "findById" -> batch;
@@ -98,8 +120,14 @@ class BatchStatusTransitionTest {
             case "countEvents" -> 0L;
             default -> throw new AssertionError("Unexpected BatchService: " + m.getName());
         });
-        UserService userService = proxy(UserService.class, (p, m, a) ->
-                "findById".equals(m.getName()) ? Optional.of(engineer) : Optional.empty());
+        UserService userService = proxy(UserService.class, (p, m, a) -> {
+            if (!"findById".equals(m.getName())) return Optional.empty();
+            Long uid = (Long) a[0];
+            if (Long.valueOf(10L).equals(uid)) return Optional.of(engineer);
+            if (Long.valueOf(20L).equals(uid)) return Optional.of(farmer);
+            if (Long.valueOf(30L).equals(uid)) return Optional.of(qcUser);
+            return Optional.empty();
+        });
         CultivationEventService eventService = proxy(CultivationEventService.class, (p, m, a) -> switch (m.getName()) {
             case "findById" -> Optional.ofNullable(unreviewedEvent)
                     .filter(ev -> ev.getId().equals(a[0]));
@@ -115,6 +143,18 @@ class BatchStatusTransitionTest {
             case "findNextSeqByBatchIdHash" -> 1;
             case "persist" -> { outboxEvents.add((OutboxEvent) a[0]); yield null; }
             default -> null;
+        });
+        BatchTaskService batchTaskService = proxy(BatchTaskService.class, (p, m, a) -> switch (m.getName()) {
+            case "findByCompletionEventId" -> Optional.empty();
+            case "findByBatchAndStatus" -> List.of();
+            case "findById" -> Optional.of(task);
+            case "save" -> {
+                BatchTask t = (BatchTask) a[0];
+                if (t.getId() == null) inject(t, "id", (long) (savedTasks.size() + 1));
+                savedTasks.add(t);
+                yield t;
+            }
+            default -> List.of();
         });
         CurrentUserUtil currentUser = new CurrentUserUtil() {
             @Override
@@ -133,14 +173,6 @@ class BatchStatusTransitionTest {
         inject(batchFacade, "auditLogService", proxy(AuditLogService.class, (p, m, a) -> null));
         inject(batchFacade, "currentUser", currentUser);
 
-        BatchTaskService taskService = proxy(BatchTaskService.class, (p, m, a) -> switch (m.getName()) {
-            case "findByCompletionEventId" -> Optional.empty();
-            case "findByBatchAndStatus" -> List.of();
-            case "findById" -> Optional.of(task);
-            case "save" -> a[0];
-            default -> throw new AssertionError("Unexpected BatchTaskService: " + m.getName());
-        });
-
         eventFacade = new EventFacadeImpl();
         inject(eventFacade, "batchService", batchService);
         inject(eventFacade, "cultivationEventService", eventService);
@@ -148,12 +180,15 @@ class BatchStatusTransitionTest {
         inject(eventFacade, "eventSchemaService", new EventSchemaServiceImpl());
         inject(eventFacade, "userService", userService);
         inject(eventFacade, "currentUser", currentUser);
-        inject(eventFacade, "batchTaskService", taskService);
+        inject(eventFacade, "batchTaskService", batchTaskService);
 
-        taskFacade = new BatchTaskFacadeImpl();
-        inject(taskFacade, "batchTaskService", taskService);
-        inject(taskFacade, "eventFacade", eventFacade);
-        inject(taskFacade, "currentUser", currentUser);
+        batchTaskFacade = new BatchTaskFacadeImpl();
+        inject(batchTaskFacade, "batchTaskService", batchTaskService);
+        inject(batchTaskFacade, "batchService", batchService);
+        inject(batchTaskFacade, "userService", userService);
+        inject(batchTaskFacade, "cultivationEventService", eventService);
+        inject(batchTaskFacade, "eventFacade", eventFacade);
+        inject(batchTaskFacade, "currentUser", currentUser);
     }
 
     @Test
@@ -204,7 +239,7 @@ class BatchStatusTransitionTest {
         req.setOccurredAt(java.time.Instant.now().minusSeconds(60).toString());
         req.setData(Map.of("varietyId", 2L, "sowDate", "2026-01-01", "seedLot", "LOT-1", "quantity", 500));
 
-        taskFacade.completeTask(200L, req);
+        batchTaskFacade.completeTask(200L, req);
 
         assertEquals(TaskStatus.COMPLETED, task.getStatus());
         assertEquals(BatchStatus.SEEDED, batch.getStatus());
@@ -212,8 +247,6 @@ class BatchStatusTransitionTest {
 
     @Test
     void approvingEventDoesNotAdvanceBatchStage() {
-        User farmer = User.builder().id(20L).email("farmer@ecofarm.local")
-                .roles(List.of(Role.builder().roleName(RoleEnum.FARMER).build())).build();
         unreviewedEvent = CultivationEvent.builder()
                 .id(300L)
                 .batch(batch)
@@ -229,5 +262,86 @@ class BatchStatusTransitionTest {
 
         assertEquals(EventReviewStatus.APPROVED, unreviewedEvent.getReviewStatus());
         assertEquals(BatchStatus.DRAFT, batch.getStatus());
+    }
+
+    @Test
+    void fruitGrowthCheckAdvancesFruitSelectionToFruitGrowingAndAllowsNettingNext() {
+        batch.applyStatus(BatchStatus.FRUIT_SELECTION);
+
+        CreateEventRequest growthReq = new CreateEventRequest();
+        growthReq.setEventType(EventType.FRUIT_GROWTH_CHECK);
+        growthReq.setData(Map.of("avgDiameterCm", 12.5, "avgWeightGrams", 950, "observedAt", "2026-01-25T08:00"));
+        eventFacade.createEvent(100L, growthReq);
+
+        assertEquals(BatchStatus.FRUIT_GROWING, batch.getStatus());
+
+        CreateEventRequest nettingReq = new CreateEventRequest();
+        nettingReq.setEventType(EventType.NETTING);
+        nettingReq.setData(Map.of("nettingType", "Luoi min", "completedAt", "2026-01-28T08:00"));
+        eventFacade.createEvent(100L, nettingReq);
+
+        assertEquals(BatchStatus.NETTING, batch.getStatus());
+    }
+
+    @Test
+    void sprayPesticideAllowedDuringCultivationAndBlockedInDraftAndQuarantine() {
+        CreateEventRequest sprayReq = new CreateEventRequest();
+        sprayReq.setEventType(EventType.SPRAY_PESTICIDE);
+        sprayReq.setData(Map.of("pesticideName", "Bio Neem", "dosage", 50, "unit", "ml", "appliedAt", "2026-01-12T08:00"));
+
+        batch.applyStatus(BatchStatus.DRAFT);
+        assertThrows(UnprocessableEntityException.class, () -> eventFacade.createEvent(100L, sprayReq));
+
+        batch.applyStatus(BatchStatus.SEEDED);
+        EventResponse okRes = eventFacade.createEvent(100L, sprayReq).getData();
+        assertEquals(EventType.SPRAY_PESTICIDE.name(), okRes.getEventType());
+        assertEquals(BatchStatus.SEEDED, batch.getStatus());
+
+        batch.applyStatus(BatchStatus.SWEETENING);
+        assertDoesNotThrow(() -> eventFacade.createEvent(100L, sprayReq));
+
+        batch.applyStatus(BatchStatus.QUARANTINE);
+        assertThrows(UnprocessableEntityException.class, () -> eventFacade.createEvent(100L, sprayReq));
+    }
+
+    @Test
+    void createTaskValidatesStageForFarmerAndQcTasks() {
+        batch.applyStatus(BatchStatus.DRAFT);
+        assertThrows(UnprocessableEntityException.class,
+                () -> batchTaskFacade.createTask(100L, taskReq(20L, EventType.POLLINATION)));
+        assertThrows(UnprocessableEntityException.class,
+                () -> batchTaskFacade.createTask(100L, taskReq(20L, EventType.SPRAY_PESTICIDE)));
+        assertThrows(UnprocessableEntityException.class,
+                () -> batchTaskFacade.createTask(100L, taskReq(30L, EventType.START_SAMPLE_TESTING)));
+
+        BatchTaskResponse sowingTask = batchTaskFacade.createTask(100L, taskReq(20L, EventType.SOWING)).getData();
+        assertEquals(EventType.SOWING.name(), sowingTask.getTaskType());
+        assertEquals(TaskStatus.ASSIGNED.name(), sowingTask.getStatus());
+
+        batch.applyStatus(BatchStatus.FRUIT_GROWING);
+        assertDoesNotThrow(() -> batchTaskFacade.createTask(100L, taskReq(20L, EventType.IRRIGATE)));
+        assertDoesNotThrow(() -> batchTaskFacade.createTask(100L, taskReq(20L, EventType.FERTILIZE_IRRIGATE)));
+        assertDoesNotThrow(() -> batchTaskFacade.createTask(100L, taskReq(20L, EventType.SPRAY_PESTICIDE)));
+        assertDoesNotThrow(() -> batchTaskFacade.createTask(100L, taskReq(20L, EventType.NETTING)));
+        assertThrows(UnprocessableEntityException.class,
+                () -> batchTaskFacade.createTask(100L, taskReq(20L, EventType.VINE_TRAINING)));
+
+        batch.applyStatus(BatchStatus.QUARANTINE);
+        assertThrows(UnprocessableEntityException.class,
+                () -> batchTaskFacade.createTask(100L, taskReq(20L, EventType.SPRAY_PESTICIDE)));
+        assertThrows(UnprocessableEntityException.class,
+                () -> batchTaskFacade.createTask(100L, taskReq(30L, EventType.HARVEST)));
+        assertDoesNotThrow(() -> batchTaskFacade.createTask(100L, taskReq(30L, EventType.START_SAMPLE_TESTING)));
+
+        batch.applyStatus(BatchStatus.SAMPLE_TESTING);
+        assertDoesNotThrow(() -> batchTaskFacade.createTask(100L, taskReq(30L, EventType.START_SAMPLE_TESTING)));
+        assertDoesNotThrow(() -> batchTaskFacade.createTask(100L, taskReq(30L, EventType.HARVEST)));
+    }
+
+    private CreateTaskRequest taskReq(Long workerId, EventType type) {
+        CreateTaskRequest req = new CreateTaskRequest();
+        req.setWorkerId(workerId);
+        req.setTaskType(type);
+        return req;
     }
 }
