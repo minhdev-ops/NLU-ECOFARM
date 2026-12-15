@@ -19,6 +19,12 @@ RUN curl -fsSL "https://github.com/wildfly/wildfly/releases/download/${WILDFLY_V
  && tar -xzf /tmp/wildfly.tar.gz -C /opt \
  && mv "/opt/wildfly-${WILDFLY_VERSION}" "${WILDFLY_HOME}" \
  && rm /tmp/wildfly.tar.gz
+# Liquibase CLI: migrate schema luc container start (entrypoint)
+RUN curl -fsSL "https://github.com/liquibase/liquibase/releases/download/v4.29.2/liquibase-4.29.2.tar.gz" -o /tmp/liquibase.tar.gz \
+ && mkdir -p /opt/liquibase \
+ && tar -xzf /tmp/liquibase.tar.gz -C /opt/liquibase \
+ && rm /tmp/liquibase.tar.gz
+COPY --from=build /src/target/classes/db /opt/liquibase/changelog/db
 # PostgreSQL JDBC module (WAR khai bao org.postgresql.postgresql trong jboss-deployment-structure.xml)
 COPY deploy/backend/postgresql-module/ /opt/wildfly/modules/org/postgresql/postgresql/main/
 # JDBC driver jar trong deployments/ de WildFly auto-register driver ma ecofarm-ds.xml tro toi

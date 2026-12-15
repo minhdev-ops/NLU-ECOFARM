@@ -1,0 +1,14 @@
+.git
+.github
+.idea
+.besu-bootnode.env
+cache
+docs
+ecofarm_frontend
+out
+**/target
+**/node_modules
+**/*.log
+deploy/postgres
+deploy/nginx
+deploy/scripts

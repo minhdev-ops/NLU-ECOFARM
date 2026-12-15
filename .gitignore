@@ -4,3 +4,9 @@ CLAUDE.md
 /ecofarm_frontend/.specs
 .idea
 cookies.txt
+
+# deploy runtime data / secrets
+deploy/.env
+deploy/postgres/
+deploy/backend/uploads/
+deploy/backend/logs/

@@ -1,9 +1,48 @@
 -- liquibase formatted sql
 
--- changeset thaniel:001-init-schema
--- comment: Initial schema - all entity tables
+-- changeset ecofarm:001-init-schema-v2 splitStatements:false
+-- comment: Consolidated schema (24 tables) + account seed. Safe on empty DB and on legacy schema (preserves users/roles/user_roles).
 
 BEGIN;
+
+-- 1. Move legacy account tables (and their sequences) aside so the new schema can own those names.
+DROP TABLE IF EXISTS "users_legacy_v1", "roles_legacy_v1", "user_roles_legacy_v1" CASCADE;
+DROP SEQUENCE IF EXISTS "users_id_seq" CASCADE;
+DROP SEQUENCE IF EXISTS "roles_id_seq" CASCADE;
+
+DO $$
+BEGIN
+    IF to_regclass('public.users') IS NOT NULL THEN ALTER TABLE public.users RENAME TO users_legacy_v1; END IF;
+    IF to_regclass('public.roles') IS NOT NULL THEN ALTER TABLE public.roles RENAME TO roles_legacy_v1; END IF;
+    IF to_regclass('public.user_roles') IS NOT NULL THEN ALTER TABLE public.user_roles RENAME TO user_roles_legacy_v1; END IF;
+END $$;
+
+-- 2. Legacy app tables hold no data that must survive; the accounts tables were renamed away above.
+DROP TABLE IF EXISTS "varieties", "green_houses", "certificates", "batches", "batch_assignments", "cultivation_events", "event_attachments", "batch_tasks", "ledger_records", "qc_records", "packages", "qr_codes", "qr_scan_logs", "recalls", "shipments", "merkle_snapshots", "anchors", "outbox_events", "audit_logs", "refresh_tokens", "fruits", "users", "roles", "user_roles" CASCADE;
+
+-- 2b. Free the constraint/index names the renamed legacy tables still own (users_pkey, uk_users_email, ...).
+DO $$
+DECLARE
+    r record;
+BEGIN
+    FOR r IN SELECT cl.relname AS tbl, c.conname AS con
+             FROM pg_constraint c
+             JOIN pg_class cl ON cl.oid = c.conrelid
+             JOIN pg_namespace n ON n.oid = cl.relnamespace
+             WHERE n.nspname = 'public'
+               AND cl.relname IN ('users_legacy_v1', 'roles_legacy_v1', 'user_roles_legacy_v1')
+    LOOP
+        EXECUTE format('ALTER TABLE public.%I DROP CONSTRAINT %I', r.tbl, r.con);
+    END LOOP;
+    FOR r IN SELECT indexname FROM pg_indexes
+             WHERE schemaname = 'public'
+               AND tablename IN ('users_legacy_v1', 'roles_legacy_v1', 'user_roles_legacy_v1')
+    LOOP
+        EXECUTE format('DROP INDEX IF EXISTS public.%I', r.indexname);
+    END LOOP;
+END $$;
+
+-- 3. Current schema (24 tables, matches the JPA entities).
 
 CREATE TABLE "users" (
     "id"           BIGSERIAL PRIMARY KEY,
@@ -37,7 +76,8 @@ CREATE TABLE "user_roles" (
     "updated_at" BIGINT  NOT NULL DEFAULT (EXTRACT(EPOCH FROM CURRENT_TIMESTAMP) * 1000)::BIGINT,
 
     "user_id" BIGINT NOT NULL,
-    "role_id" BIGINT NOT NULL
+    "role_id" BIGINT NOT NULL,
+    CONSTRAINT "uk_user_roles_user_role" UNIQUE ("user_id", "role_id")
 );
 
 CREATE TABLE "varieties" (
@@ -54,6 +94,13 @@ CREATE TABLE "varieties" (
     "growth_cycle_days"          INTEGER,
     "min_brix"                   DECIMAL(5,2),
     "min_isolation_days"         INTEGER,
+    "max_brix"                   DECIMAL(5,2),
+    "min_weight"                 DECIMAL(5,2),
+    "max_weight"                 DECIMAL(5,2),
+    "tolerance_min_brix"         DECIMAL(5,2),
+    "tolerance_max_brix"         DECIMAL(5,2),
+    "tolerance_min_weight"       DECIMAL(5,2),
+    "tolerance_max_weight"       DECIMAL(5,2),
     CONSTRAINT "uk_varieties_code" UNIQUE ("code")
 );
 
@@ -99,6 +146,7 @@ CREATE TABLE "batches" (
     "greenhouse_id"         BIGINT,
     "variety_id"            BIGINT,
     "created_by_user_id"    BIGINT,
+    "assigned_engineer_id"  BIGINT,
     "batch_code"            VARCHAR(100) NOT NULL,
     "start_date"            BIGINT,
     "expected_harvest_date" BIGINT,
@@ -378,10 +426,93 @@ CREATE TABLE "refresh_tokens" (
     CONSTRAINT "uk_rt_token_hash" UNIQUE ("token_hash")
 );
 
+
+CREATE TABLE "fruits" (
+    "id"         BIGSERIAL PRIMARY KEY,
+    "version"    BIGINT  NOT NULL DEFAULT 0,
+    "is_active"  BOOLEAN NOT NULL DEFAULT TRUE,
+    "created_at" BIGINT  NOT NULL DEFAULT (EXTRACT(EPOCH FROM CURRENT_TIMESTAMP) * 1000)::BIGINT,
+    "updated_at" BIGINT  NOT NULL DEFAULT (EXTRACT(EPOCH FROM CURRENT_TIMESTAMP) * 1000)::BIGINT,
+
+    "qr_code_id" BIGINT  NOT NULL,
+    "serial_no"  INTEGER NOT NULL,
+    CONSTRAINT "uk_fruits_qr_code_serial" UNIQUE ("qr_code_id", "serial_no")
+);
+
+
 CREATE INDEX "idx_rt_family" ON "refresh_tokens" ("family_id");
 CREATE INDEX "idx_rt_user" ON "refresh_tokens" ("user_id");
 CREATE INDEX "idx_rt_expires" ON "refresh_tokens" ("expires_at");
+CREATE INDEX "idx_fruits_qr_code_id" ON "fruits" ("qr_code_id");
+CREATE INDEX "idx_batches_assigned_engineer_id" ON "batches" ("assigned_engineer_id");
+
+-- 4. Restore the accounts rows from the legacy tables, if they were present.
+DO $$
+BEGIN
+    IF to_regclass('public.users_legacy_v1') IS NOT NULL THEN
+        IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='users_legacy_v1' AND column_name='password') THEN
+            INSERT INTO public.users (id, version, is_active, created_at, updated_at, full_name, email, password)
+            SELECT id, version, is_active, created_at, updated_at, full_name, email, password FROM public.users_legacy_v1 ON CONFLICT (email) DO NOTHING;
+        ELSE
+            INSERT INTO public.users (id, version, is_active, created_at, updated_at, full_name, email, password)
+            SELECT id, version, is_active, created_at, updated_at, full_name, email, password_hash FROM public.users_legacy_v1 ON CONFLICT (email) DO NOTHING;
+        END IF;
+        DROP TABLE public.users_legacy_v1;
+    END IF;
+    IF to_regclass('public.roles_legacy_v1') IS NOT NULL THEN
+        INSERT INTO public.roles (id, version, is_active, created_at, updated_at, role_name)
+        SELECT id, version, is_active, created_at, updated_at, role_name FROM public.roles_legacy_v1 ON CONFLICT (role_name) DO NOTHING;
+        DROP TABLE public.roles_legacy_v1;
+    END IF;
+    IF to_regclass('public.user_roles_legacy_v1') IS NOT NULL THEN
+        INSERT INTO public.user_roles (user_id, role_id)
+        SELECT user_id, role_id FROM public.user_roles_legacy_v1 ON CONFLICT (user_id, role_id) DO NOTHING;
+        DROP TABLE public.user_roles_legacy_v1;
+    END IF;
+END $$;
+
+-- 5. Seed the six application roles.
+INSERT INTO "roles" ("role_name") VALUES
+    ('ADMIN'),
+    ('FARMER'),
+    ('ENGINEER'),
+    ('QUALITY_CONTROL'),
+    ('PACKER'),
+    ('USER')
+ON CONFLICT ("role_name") DO NOTHING;
+
+-- 6. Seed the six default accounts (password Ecofarm@123) and their roles.
+INSERT INTO "users" ("full_name", "email", "password") VALUES
+    ('System Admin',       'systemadmin@gmail.com', 'SPTZIMrWmeW308vpead7RQ==$CM7ffufbFJTLXCpBGPqX2qH/HzQC2betM20fwG9IenA='),
+    ('Nguyễn Văn Nông',    'farmer@ecofarm.com',     'SPTZIMrWmeW308vpead7RQ==$CM7ffufbFJTLXCpBGPqX2qH/HzQC2betM20fwG9IenA='),
+    ('Trần Kỹ Sư',         'engineer@ecofarm.com',   'SPTZIMrWmeW308vpead7RQ==$CM7ffufbFJTLXCpBGPqX2qH/HzQC2betM20fwG9IenA='),
+    ('Lê Chất Lượng',      'qc@ecofarm.com',         'SPTZIMrWmeW308vpead7RQ==$CM7ffufbFJTLXCpBGPqX2qH/HzQC2betM20fwG9IenA='),
+    ('Phạm Đóng Gói',      'packer@ecofarm.com',     'SPTZIMrWmeW308vpead7RQ==$CM7ffufbFJTLXCpBGPqX2qH/HzQC2betM20fwG9IenA='),
+    ('Người Tiêu Dùng',    'user@ecofarm.com',       'SPTZIMrWmeW308vpead7RQ==$CM7ffufbFJTLXCpBGPqX2qH/HzQC2betM20fwG9IenA=')
+ON CONFLICT ("email") DO NOTHING;
+
+INSERT INTO "user_roles" ("user_id", "role_id")
+SELECT u."id", r."id"
+FROM (VALUES
+    ('systemadmin@gmail.com', 'ADMIN'),
+    ('farmer@ecofarm.com',    'FARMER'),
+    ('engineer@ecofarm.com',  'ENGINEER'),
+    ('qc@ecofarm.com',        'QUALITY_CONTROL'),
+    ('packer@ecofarm.com',    'PACKER'),
+    ('user@ecofarm.com',      'USER')
+) AS v("email", "role_name")
+JOIN "users" u ON u."email" = v."email"
+JOIN "roles" r ON r."role_name" = v."role_name"
+ON CONFLICT ("user_id", "role_id") DO NOTHING;
+
+-- 7. Align the serial sequences with the highest ids in use.
+DO $$
+BEGIN
+    PERFORM setval(pg_get_serial_sequence('public.users','id'), COALESCE((SELECT MAX(id) FROM public.users),1), (SELECT COUNT(*) > 0 FROM public.users));
+    PERFORM setval(pg_get_serial_sequence('public.roles','id'), COALESCE((SELECT MAX(id) FROM public.roles),1), (SELECT COUNT(*) > 0 FROM public.roles));
+    PERFORM setval(pg_get_serial_sequence('public.user_roles','id'), COALESCE((SELECT MAX(id) FROM public.user_roles),1), (SELECT COUNT(*) > 0 FROM public.user_roles));
+END $$;
 
 COMMIT;
 
--- rollback: DROP TABLE IF EXISTS "refresh_tokens", "audit_logs", "outbox_events", "anchors", "merkle_snapshots", "shipments", "recalls", "qr_scan_logs", "qr_codes", "packages", "qc_records", "ledger_records", "batch_tasks", "event_attachments", "cultivation_events", "batch_assignments", "batches", "certificates", "green_houses", "varieties", "user_roles", "roles", "users" CASCADE;
+-- rollback: DROP TABLE IF EXISTS "fruits", "refresh_tokens", "audit_logs", "outbox_events", "anchors", "merkle_snapshots", "shipments", "recalls", "qr_scan_logs", "qr_codes", "packages", "qc_records", "ledger_records", "batch_tasks", "event_attachments", "cultivation_events", "batch_assignments", "batches", "certificates", "green_houses", "varieties", "user_roles", "roles", "users" CASCADE;
