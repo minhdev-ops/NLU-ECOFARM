@@ -28,7 +28,8 @@ const notes = ref('')
 
 const fields = computed(() => (props.task ? TASK_FIELDS[props.task.taskType] ?? [] : []))
 
-const asOptions = (options?: string[]) => (options ?? []).map((o) => ({ value: o, label: FIELD_OPTION_LABELS[o] ?? o }))
+const asOptions = (options?: string[]) =>
+  (options ?? []).map((o) => ({ value: o, label: FIELD_OPTION_LABELS[o] ?? o }))
 
 const numericError = (value: unknown) => {
   if (value === '' || value === undefined || value === null) return ''

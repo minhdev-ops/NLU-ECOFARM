@@ -74,8 +74,7 @@ const canViewQc = computed(
   () =>
     isAdmin.value ||
     isEngineer.value ||
-    roles.value.includes('QUALITY_CONTROL') ||
-    roles.value.includes('USER'),
+    roles.value.includes('QUALITY_CONTROL'),
 )
 const canViewHistory = computed(
   () =>
@@ -687,6 +686,7 @@ const traceable = computed(() =>
               <TaskList
                 ref="taskListRef"
                 :batch-id="id"
+                :batch-status="data.status"
                 :is-engineer="isEngineer"
                 :is-farmer="isFarmer"
                 :is-qc="isQc"

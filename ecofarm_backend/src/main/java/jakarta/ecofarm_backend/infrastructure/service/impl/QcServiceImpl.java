@@ -451,10 +451,14 @@ public class QcServiceImpl implements QcService {
 
         try {
             besuTxHash = besuClient.sendTransaction(outboxPayloadJson);
-            besuBlockNumber = besuClient.getCurrentBlockNumber();
             explorerUrl = blockchainConfig != null
                     ? blockchainConfig.privateTxUrl(besuTxHash)
                     : "http://localhost:8545/tx/" + besuTxHash;
+            try {
+                besuBlockNumber = besuClient.getCurrentBlockNumber();
+            } catch (Exception blockEx) {
+                System.err.println("Besu block number lookup warning after harvest tx " + besuTxHash + ": " + blockEx.getMessage());
+            }
         } catch (Exception besuEx) {
             System.err.println("Besu anchoring error during harvest: " + besuEx.getMessage());
         }
@@ -498,6 +502,10 @@ public class QcServiceImpl implements QcService {
                 .build();
         auditLogService.persist(auditLog);
 
+        String message = besuTxHash != null
+                ? "Thu hoạch lô thành công và đã neo giao dịch lên Besu Private Blockchain"
+                : "Thu hoạch lô thành công; giao dịch đang xếp hàng Outbox để neo lên Besu Private Blockchain";
+
         return new HarvestResult(
                 batch,
                 command.estimatedQuantity(),
@@ -506,7 +514,7 @@ public class QcServiceImpl implements QcService {
                 besuTxHash,
                 besuBlockNumber,
                 explorerUrl,
-                "Thu hoạch lô thành công và đã kích hoạt neo dữ liệu lên Besu Private Blockchain"
+                message
         );
     }
 

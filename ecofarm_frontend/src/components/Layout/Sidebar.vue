@@ -26,11 +26,11 @@ const userRoles = computed(() => userStore.user?.role ?? [])
 
 const NAV_ITEMS: NavItem[] = [
   { name: 'dashboard', label: 'Tổng quan', icon: 'sliders', roles: ['ADMIN', 'ENGINEER'], section: 'main' },
-  { name: 'batches', label: 'Quản lý lô dưa', icon: 'seedling', roles: ['ENGINEER', 'ADMIN', 'FARMER', 'USER'], section: 'main' },
-  { name: 'greenhouses', label: 'Nhà màng', icon: 'warehouse', roles: ['ADMIN', 'ENGINEER', 'FARMER', 'USER'], section: 'catalog' },
-  { name: 'varieties', label: 'Giống dưa', icon: 'leaf', roles: ['ADMIN', 'ENGINEER', 'FARMER', 'USER'], section: 'catalog' },
-  { name: 'certificates', label: 'Chứng nhận VietGAP', icon: 'shield-halved', roles: ['ADMIN', 'ENGINEER', 'FARMER', 'USER'], section: 'catalog' },
-  { name: 'batch-activation', label: 'Kích hoạt lô & In tem', icon: 'box-open', roles: ['PACKER', 'ENGINEER', 'ADMIN', 'USER'], section: 'quality' },
+  { name: 'batches', label: 'Quản lý lô dưa', icon: 'seedling', roles: ['ENGINEER', 'ADMIN', 'FARMER'], section: 'main' },
+  { name: 'greenhouses', label: 'Nhà màng', icon: 'warehouse', roles: ['ADMIN', 'ENGINEER', 'FARMER'], section: 'catalog' },
+  { name: 'varieties', label: 'Giống dưa', icon: 'leaf', roles: ['ADMIN', 'ENGINEER', 'FARMER'], section: 'catalog' },
+  { name: 'certificates', label: 'Chứng nhận VietGAP', icon: 'shield-halved', roles: ['ADMIN', 'ENGINEER', 'FARMER'], section: 'catalog' },
+  { name: 'batch-activation', label: 'Kích hoạt lô & In tem', icon: 'box-open', roles: ['PACKER', 'ENGINEER', 'ADMIN'], section: 'quality' },
   { name: 'exported-batches', label: 'Lô đã xuất', icon: 'file-export', roles: ['ADMIN', 'ENGINEER', 'PACKER', 'QUALITY_CONTROL'], section: 'quality' },
   { name: 'shipments', label: 'Phiếu xuất kho', icon: 'truck', roles: ['ADMIN', 'ENGINEER', 'PACKER', 'QUALITY_CONTROL'], section: 'quality' },
   { name: 'event-review', label: 'Duyệt nhật ký', icon: 'list-check', roles: ['ENGINEER', 'ADMIN'], section: 'quality' },

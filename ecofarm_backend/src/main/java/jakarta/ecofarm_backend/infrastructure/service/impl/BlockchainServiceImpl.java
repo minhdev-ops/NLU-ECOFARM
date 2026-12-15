@@ -8,6 +8,8 @@ import jakarta.ecofarm_backend.common.enums.AnchorStatus;
 import jakarta.ecofarm_backend.common.enums.BatchEvent;
 import jakarta.ecofarm_backend.common.enums.BatchStatus;
 import jakarta.ecofarm_backend.common.enums.ErrorCode;
+import jakarta.ecofarm_backend.common.enums.EventChainStatus;
+import jakarta.ecofarm_backend.common.enums.EventReviewStatus;
 import jakarta.ecofarm_backend.common.enums.OutboxTarget;
 import jakarta.ecofarm_backend.common.exception.ConflictException;
 import jakarta.ecofarm_backend.common.exception.EntityNotFoundException;
@@ -331,8 +333,12 @@ public class BlockchainServiceImpl implements BlockchainService {
         List<ProofBundleView.EventView> events = new ArrayList<>();
         AnchorResponse anchorResponse = null;
         if (snapshot != null) {
-            List<CultivationEvent> cultivateEvents = cultivationEventService.findByBatchIdOrderBySeqAsc(batchId);
-            if (cultivateEvents != null && !cultivateEvents.isEmpty()) {
+            List<CultivationEvent> rawEvents = cultivationEventService.findByBatchIdOrderBySeqAsc(batchId);
+            List<CultivationEvent> cultivateEvents = rawEvents == null ? List.of() : rawEvents.stream()
+                    .filter(e -> e.getStatus() != EventChainStatus.SUPERSEDED
+                            && e.getReviewStatus() != EventReviewStatus.REJECTED)
+                    .toList();
+            if (!cultivateEvents.isEmpty()) {
                 try {
                     MerkleBatchingService.BatchResult batchResult = merkleBatchingService.buildBatch(cultivateEvents, batchKey);
                     List<String> leafHashes = batchResult.leafHashes();
@@ -340,7 +346,7 @@ public class BlockchainServiceImpl implements BlockchainService {
                         CultivationEvent ev = i < cultivateEvents.size() ? cultivateEvents.get(i) : null;
                         List<String> proof = batchResult.proofs().get(i);
                         leaves.add(new ProofBundleView.LeafView(
-                                i + 1,
+                                ev != null && ev.getSeq() != null ? ev.getSeq() : i + 1,
                                 ev != null ? CanonicalJsonUtil.hashJson(ev.getEventData()) : null,
                                 leafHashes.get(i),
                                 proof
@@ -349,7 +355,7 @@ public class BlockchainServiceImpl implements BlockchainService {
                 } catch (IllegalArgumentException ignored) {
                 }
             }
-            for (CultivationEvent ev : cultivateEvents != null ? cultivateEvents : List.<CultivationEvent>of()) {
+            for (CultivationEvent ev : cultivateEvents) {
                 String eventTypeName = ev.getEventType() != null ? ev.getEventType().name() : null;
                 String eventStatus = ev.getStatus() != null ? ev.getStatus().name() : null;
                 ProofBundleView.EventPayload payload = new ProofBundleView.EventPayload(
@@ -599,13 +605,27 @@ public class BlockchainServiceImpl implements BlockchainService {
         payload.put("rootHash", snapshot.getRootHash());
         payload.put("merkleRoot", snapshot.getRootHash());
         payload.put("eventHash", snapshot.getRootHash());
-        payload.put("prevHash", MerkleHashUtil.ZERO_HASH);
+        payload.put("prevHash", resolvePrevHashForBatch(batch));
         payload.put("fromSeq", fromSeq);
         payload.put("toSeq", toSeq);
         payload.put("count", eventCount);
         payload.put("eventCount", eventCount);
         payload.put("update", update);
         return payload;
+    }
+
+    private String resolvePrevHashForBatch(Batch batch) {
+        if (batch == null || batch.getId() == null || cultivationEventService == null) {
+            return MerkleHashUtil.ZERO_HASH;
+        }
+        try {
+            return cultivationEventService.findTopByBatchIdOrderBySeqDesc(batch.getId())
+                    .map(CultivationEvent::getEventData)
+                    .map(CanonicalJsonUtil::hashJson)
+                    .orElse(MerkleHashUtil.ZERO_HASH);
+        } catch (Exception e) {
+            return MerkleHashUtil.ZERO_HASH;
+        }
     }
 
     private BlockchainClient getClientForChain(Integer chainId) {
