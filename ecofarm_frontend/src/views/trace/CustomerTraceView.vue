@@ -167,6 +167,7 @@ const STEP_LABELS: Record<string, string> = {
   SWEETENING_START: 'Bắt đầu tạo ngọt',
   IRRIGATE: 'Tưới nước nhỏ giọt',
   FERTILIZE_IRRIGATE: 'Bón phân & Chăm sóc dinh dưỡng',
+  SPRAY_PESTICIDE: 'Phun thuốc bảo vệ thực vật',
   PRUNE_SHOOTS: 'Tỉa chồi',
   POLLINATION_ISOLATION: 'Ngừng bón phân cách ly (PHI)',
   BRIX_MEASUREMENT: 'Đo độ ngọt Brix',

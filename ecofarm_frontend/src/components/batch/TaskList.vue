@@ -10,6 +10,7 @@ import {
   useCreateTaskMutation,
   useTasksQuery,
 } from '@/composables/useTasks'
+import type { BatchStatus } from '@/api/types/batch'
 import {
   FARMER_TASK_TYPES,
   QC_TASK_TYPES,
@@ -24,6 +25,7 @@ import {
 
 const props = defineProps<{
   batchId: number
+  batchStatus?: BatchStatus
   isEngineer: boolean
   isFarmer: boolean
   locked: boolean
@@ -81,6 +83,7 @@ const openCreate = () => {
 }
 
 const onCreate = (payload: CreateTaskInput) => {
+  if (createMutation.isPending.value) return
   createMutation.mutate(payload, { onSuccess: () => (showCreate.value = false) })
 }
 
@@ -203,6 +206,7 @@ defineExpose({ openCreate })
     <TaskCreateModal
       v-model="showCreate"
       :batch-id="props.batchId"
+      :batch-status="props.batchStatus"
       :workers="workers"
       :is-pending="createPending"
       :error="createError"

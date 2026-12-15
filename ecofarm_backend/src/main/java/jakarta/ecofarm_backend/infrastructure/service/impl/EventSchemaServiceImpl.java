@@ -16,6 +16,7 @@ public class EventSchemaServiceImpl implements EventSchemaService {
             Map.entry(EventType.SOWING, List.of("varietyId", "sowDate", "seedLot", "quantity")),
             Map.entry(EventType.POLLINATION, List.of("pollinationDate", "method", "flowerCount")),
             Map.entry(EventType.FERTILIZE_IRRIGATE, List.of("fertilizerName", "amountKg", "unit", "appliedAt")),
+            Map.entry(EventType.SPRAY_PESTICIDE, List.of("pesticideName", "dosage", "unit", "appliedAt")),
             Map.entry(EventType.POLLINATION_ISOLATION, List.of("stoppedAt", "isolationDays", "reason")),
             Map.entry(EventType.BRIX_MEASUREMENT, List.of("brix", "sampleCount", "measuredAt")),
             Map.entry(EventType.HARVEST, List.of("harvestDate", "totalWeightKg", "grade")),
