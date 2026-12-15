@@ -1,29 +1,33 @@
-# WildFly 32 (Jakarta EE 10, Java 17) — build WAR từ Maven, copy vào image
-FROM eclipse-temurin:17-jdk-alpine AS builder
+# syntax=docker/dockerfile:1
 
-WORKDIR /build
-COPY ecofarm_backend/pom.xml .
-COPY ecofarm_backend/src ./src
-COPY ecofarm_backend/mvnw .
-COPY ecofarm_backend/.mvn ./.mvn
-RUN chmod +x mvnw && ./mvnw -B -DskipTests package
+# ---- Stage 1: build WAR ----
+FROM maven:3.9-eclipse-temurin-17 AS build
+WORKDIR /src
+COPY ecofarm_backend/ /src/
+RUN mvn -q -B -DskipTests package
 
-# ---- Runtime ----
-FROM quay.io/wildfly/wildfly:32.0.1.Final-jdk17
-
-USER root
-RUN microdnf update -y && microdnf install -y curl && microdnf clean all
-
-COPY --from=builder /build/target/ecofarm_backend-1.0-SNAPSHOT.war /opt/jboss/wildfly/standalone/deployments/ROOT.war
-
-RUN mkdir -p /data/uploads /opt/jboss/wildfly/standalone/log \
-    && chown -R jboss:jboss /data/uploads /opt/jboss/wildfly/standalone/log
-
-USER jboss
-
+# ---- Stage 2: WildFly runtime ----
+FROM debian:bookworm-slim
+ENV DEBIAN_FRONTEND=noninteractive \
+    WILDFLY_VERSION=36.0.1.Final \
+    WILDFLY_HOME=/opt/wildfly \
+    LANG=C.UTF-8
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends curl tar gzip openjdk-17-jdk-headless gettext-base \
+ && rm -rf /var/lib/apt/lists/*
+RUN curl -fsSL "https://github.com/wildfly/wildfly/releases/download/${WILDFLY_VERSION}/wildfly-${WILDFLY_VERSION}.tar.gz" -o /tmp/wildfly.tar.gz \
+ && tar -xzf /tmp/wildfly.tar.gz -C /opt \
+ && mv "/opt/wildfly-${WILDFLY_VERSION}" "${WILDFLY_HOME}" \
+ && rm /tmp/wildfly.tar.gz
+# PostgreSQL JDBC module (WAR khai bao org.postgresql.postgresql trong jboss-deployment-structure.xml)
+COPY deploy/backend/postgresql-module/ /opt/wildfly/modules/org/postgresql/postgresql/main/
+# JDBC driver jar trong deployments/ de WildFly auto-register driver ma ecofarm-ds.xml tro toi
+COPY deploy/backend/deployments/postgresql-42.7.14.jar ${WILDFLY_HOME}/standalone/deployments/postgresql-42.7.14.jar
+# WAR
+COPY --from=build /src/target/ecofarm_backend-1.0-SNAPSHOT.war ${WILDFLY_HOME}/standalone/deployments/ROOT.war
+# DataSource template + entrypoint
+COPY deploy/backend/ecofarm-ds.xml.template /opt/ecofarm-ds.xml.template
+COPY deploy/backend/entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
 EXPOSE 8080 9990
-
-HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-  CMD curl -f http://localhost:8080/health || exit 1
-
-ENTRYPOINT ["/opt/jboss/wildfly/bin/standalone.sh", "-b", "0.0.0.0", "-bmanagement", "0.0.0.0"]
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

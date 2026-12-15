@@ -1,32 +1,23 @@
 name: ecofarm
 
 services:
-  postgres:
+  db:
     image: postgres:16-alpine
-    container_name: ecofarm-postgres
+    container_name: ecofarm-db
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${DB_NAME}
-      POSTGRES_USER: ${DB_USER}
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${ECOFARM_DB_NAME:-ecofarm_db}
+      POSTGRES_USER: ${ECOFARM_DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${ECOFARM_DB_PASSWORD:?ECOFARM_DB_PASSWORD phai duoc set trong .env}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
-      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+      - ./postgres/data:/var/lib/postgresql/data
+    networks:
+      - ecofarm
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      test: ["CMD-SHELL", "pg_isready -U ${ECOFARM_DB_USER:-postgres} -d ${ECOFARM_DB_NAME:-ecofarm_db}"]
       interval: 10s
       timeout: 5s
       retries: 12
-      start_period: 10s
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "2"
-    networks:
-      - ecofarm-net
-    labels:
-      - "traefik.enable=false"
 
   backend:
     build:
@@ -36,201 +27,52 @@ services:
     container_name: ecofarm-backend
     restart: unless-stopped
     depends_on:
-      postgres:
+      db:
         condition: service_healthy
     environment:
-      APP_PROFILE: prod
-      DB_HOST: postgres
-      DB_PORT: "5432"
-      DB_NAME: ${DB_NAME}
-      DB_USER: ${DB_USER}
-      DB_PASSWORD: ${DB_PASSWORD}
-      JWT_SECRET: ${JWT_SECRET}
-      BESU_RPC_URL: ${BESU_RPC_URL:-http://besu-node-1:8545}
-      BESU_CHAIN_ID: ${BESU_CHAIN_ID:-1337}
-      STORAGE_PATH: /data/uploads
+      ECOFARM_DB_HOST: db
+      ECOFARM_DB_PORT: "5432"
+      ECOFARM_DB_NAME: ${ECOFARM_DB_NAME:-ecofarm_db}
+      ECOFARM_DB_USER: ${ECOFARM_DB_USER:-postgres}
+      ECOFARM_DB_PASSWORD: ${ECOFARM_DB_PASSWORD:?ECOFARM_DB_PASSWORD phai duoc set trong .env}
+      # Bật profile prod để cookie dùng SameSite=None + Secure (site chạy sau HTTPS)
+      MP_CONFIG_PROFILE: prod
+      # Khoá ký tem QR (Ed25519). Sinh bằng openssl, xem deploy/README hoặc scripts/gen-qr-key.sh
+      QR_SIGNING_KID: ${QR_SIGNING_KID:-qr-prod-01}
+      QR_SIGNING_PRIVATE_KEY_B64: ${QR_SIGNING_PRIVATE_KEY_B64:?QR_SIGNING_PRIVATE_KEY_B64 phai duoc set trong .env}
+      QR_SIGNING_PUBLIC_KEY_B64: ${QR_SIGNING_PUBLIC_KEY_B64:?QR_SIGNING_PUBLIC_KEY_B64 phai duoc set trong .env}
+      MAIL_USERNAME: ${ECOFARM_MAIL_USERNAME:?ECOFARM_MAIL_USERNAME phai duoc set trong .env}
+      MAIL_PASSWORD: ${ECOFARM_MAIL_PASSWORD:?ECOFARM_MAIL_PASSWORD phai duoc set trong .env}
+      MAIL_FROM: ${ECOFARM_MAIL_FROM:?ECOFARM_MAIL_FROM phai duoc set trong .env}
+      # Besu private chain (Coolify env: BLOCKCHAIN_RPC_URL, PRIVATE_ACCOUNT_KEY)
+      PRIVATE_RPC_ENDPOINT: ${BLOCKCHAIN_RPC_URL:-http://localhost:8545}
+      PRIVATE_ACCOUNT_KEY: ${PRIVATE_ACCOUNT_KEY:-}
+      PRIVATE_GAS_PRICE: ${PRIVATE_GAS_PRICE:-0}
+      PRIVATE_NETWORK_ID: ${PRIVATE_NETWORK_ID:-1337}
+      JAVA_OPTS: >-
+        -Xms512m -Xmx1024m
+        -Djwt.secret=${ECOFARM_JWT_SECRET:?ECOFARM_JWT_SECRET phai duoc set trong .env}
+        -Ddb.url=jdbc:postgresql://db:5432/${ECOFARM_DB_NAME:-ecofarm_db}
+        -Ddb.username=${ECOFARM_DB_USER:-postgres}
+        -Ddb.password=${ECOFARM_DB_PASSWORD}
+        -Dnlu.eco.farm.frontend.base.url=https://ecofarm.aguphy.id.vn
+        -Dnlu.eco.farm.frontend.successfully.url=https://ecofarm.aguphy.id.vn/activation/success
+        -Dnlu.eco.farm.frontend.failure.url=https://ecofarm.aguphy.id.vn/activation/failure
+        -Dnlu.eco.farm.frontend.reset.password.successfully.url=https://ecofarm.aguphy.id.vn/reset-password
+        -Dnlu.eco.farm.frontend.reset.password.failure.url=https://ecofarm.aguphy.id.vn/reset-password
+        -Dnlu.eco.farm.backend.activate.user.api.url=https://ecofarm.aguphy.id.vn/api/v1/auths/activation
+        -Dnlu.eco.farm.backend.forgot-password-verify.api.url=https://ecofarm.aguphy.id.vn/api/v1/auths/forgot-password/verify
+        -Dcors.allowed.origins=https://ecofarm.aguphy.id.vn
+        -Dnlu.eco.farm.storage.path=/dev_uploads
     volumes:
-      - backend_uploads:/data/uploads
-      - backend_logs:/opt/jboss/wildfly/standalone/log
-    expose:
-      - "8080"
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
+      # Ảnh minh chứng sự kiện/QC nằm ngoài container để không mất khi restart
+      - ./backend/uploads:/dev_uploads
+    ports:
+      # chỉ mở trên loopback, nginx là cửa ngõ duy nhất
+      - "127.0.0.1:8081:8080"
     networks:
-      - ecofarm-net
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.backend.rule=PathPrefix(`/api`) || PathPrefix(`/health`)"
-      - "traefik.http.routers.backend.entrypoints=websecure"
-      - "traefik.http.routers.backend.tls=true"
-      - "traefik.http.services.backend.loadbalancer.server.port=8080"
-      - "traefik.http.middlewares.backend-rate.limit.burst=20"
-      - "traefik.http.middlewares.backend-rate.limit.average=100"
-      - "traefik.http.routers.backend.middlewares=backend-rate"
-
-  frontend:
-    build:
-      context: ..
-      dockerfile: deploy/frontend/Dockerfile
-    image: ecofarm-frontend:latest
-    container_name: ecofarm-frontend
-    restart: unless-stopped
-    expose:
-      - "80"
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
-    networks:
-      - ecofarm-net
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.frontend.rule=PathPrefix(`/`)"
-      - "traefik.http.routers.frontend.entrypoints=websecure"
-      - "traefik.http.routers.frontend.tls=true"
-      - "traefik.http.routers.frontend.priority=1"
-      - "traefik.http.services.frontend.loadbalancer.server.port=80"
-
-  besu-node-1:
-    image: hyperledger/besu:26.11.0
-    container_name: besu-node-1
-    restart: unless-stopped
-    volumes:
-      - ../ecofarm_backend/block_chain/genesis.json:/opt/besu/genesis.json:ro
-      - besu_node1_data:/opt/besu/data
-    expose:
-      - "8545"
-      - "30303"
-    command: >
-      --genesis-file=/opt/besu/genesis.json
-      --data-path=/opt/besu/data
-      --rpc-http-enabled
-      --rpc-http-host=0.0.0.0
-      --rpc-http-port=8545
-      --rpc-http-api=ETH,NET,QBFT,WEB3
-      --rpc-http-cors-origins="*"
-      --host-allowlist="*"
-    networks:
-      ecofarm-net:
-        ipv4_address: 172.28.0.11
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "2"
-    labels:
-      - "traefik.enable=false"
-
-  besu-node-2:
-    image: hyperledger/besu:26.11.0
-    container_name: besu-node-2
-    restart: unless-stopped
-    volumes:
-      - ../ecofarm_backend/block_chain/genesis.json:/opt/besu/genesis.json:ro
-      - besu_node2_data:/opt/besu/data
-    expose:
-      - "8545"
-      - "30303"
-    command: >
-      --genesis-file=/opt/besu/genesis.json
-      --data-path=/opt/besu/data
-      --bootnodes=${BESU_BOOTNODE}
-      --rpc-http-enabled
-      --rpc-http-host=0.0.0.0
-      --rpc-http-port=8545
-      --rpc-http-api=ETH,NET,QBFT,WEB3
-      --rpc-http-cors-origins="*"
-      --host-allowlist="*"
-    networks:
-      ecofarm-net:
-        ipv4_address: 172.28.0.12
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "2"
-    labels:
-      - "traefik.enable=false"
-
-  besu-node-3:
-    image: hyperledger/besu:26.11.0
-    container_name: besu-node-3
-    restart: unless-stopped
-    volumes:
-      - ../ecofarm_backend/block_chain/genesis.json:/opt/besu/genesis.json:ro
-      - besu_node3_data:/opt/besu/data
-    expose:
-      - "8545"
-      - "30303"
-    command: >
-      --genesis-file=/opt/besu/genesis.json
-      --data-path=/opt/besu/data
-      --bootnodes=${BESU_BOOTNODE}
-      --rpc-http-enabled
-      --rpc-http-host=0.0.0.0
-      --rpc-http-port=8545
-      --rpc-http-api=ETH,NET,QBFT,WEB3
-      --rpc-http-cors-origins="*"
-      --host-allowlist="*"
-    networks:
-      ecofarm-net:
-        ipv4_address: 172.28.0.13
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "2"
-    labels:
-      - "traefik.enable=false"
-
-  besu-node-4:
-    image: hyperledger/besu:26.11.0
-    container_name: besu-node-4
-    restart: unless-stopped
-    volumes:
-      - ../ecofarm_backend/block_chain/genesis.json:/opt/besu/genesis.json:ro
-      - besu_node4_data:/opt/besu/data
-    expose:
-      - "8545"
-      - "30303"
-    command: >
-      --genesis-file=/opt/besu/genesis.json
-      --data-path=/opt/besu/data
-      --bootnodes=${BESU_BOOTNODE}
-      --rpc-http-enabled
-      --rpc-http-host=0.0.0.0
-      --rpc-http-port=8545
-      --rpc-http-api=ETH,NET,QBFT,WEB3
-      --rpc-http-cors-origins="*"
-      --host-allowlist="*"
-    networks:
-      ecofarm-net:
-        ipv4_address: 172.28.0.14
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "2"
-    labels:
-      - "traefik.enable=false"
+      - ecofarm
 
 networks:
-  ecofarm-net:
-    driver: bridge
-    ipam:
-      driver: default
-      config:
-        - subnet: 172.28.0.0/16
-
-volumes:
-  postgres_data:
-  backend_uploads:
-  backend_logs:
-  besu_node1_data:
-  besu_node2_data:
-  besu_node3_data:
-  besu_node4_data:
+  ecofarm:
+    name: ecofarm-network
