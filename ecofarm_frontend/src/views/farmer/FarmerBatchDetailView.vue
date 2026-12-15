@@ -188,6 +188,7 @@ const tasksOpen = ref(true)
             :batch-id="id"
             :is-engineer="false"
             :is-farmer="isFarmer"
+            :is-qc="false"
             :locked="locked"
             :workers="[]"
           />

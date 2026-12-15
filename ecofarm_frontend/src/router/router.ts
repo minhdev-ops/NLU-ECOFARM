@@ -172,7 +172,7 @@ const router = createRouter({
           path: 'batches/:id',
           name: 'batch-detail',
           component: () => import('@/views/batches/BatchDetailView.vue'),
-          meta: { title: 'Chi tiết lô', roles: ['ENGINEER', 'ADMIN', 'FARMER', 'USER'], breadcrumb: ['Quản lý lô dưa', 'Chi tiết lô'] },
+          meta: { title: 'Chi tiết lô', roles: ['ENGINEER', 'ADMIN', 'FARMER', 'USER', 'QUALITY_CONTROL'], breadcrumb: ['Quản lý lô dưa', 'Chi tiết lô'] },
         },
         {
           // Danh sách mã QR đã tạo của một lô — nơi tạo thêm tem khi phát sinh.

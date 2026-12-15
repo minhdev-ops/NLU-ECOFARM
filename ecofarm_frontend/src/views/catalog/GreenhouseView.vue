@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import EfFilterPanel from '@/components/common/EfFilterPanel.vue'
+import EfGpsPicker from '@/components/common/EfGpsPicker.vue'
 import EfSelect from '@/components/common/EfSelect.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
 import EfFocusStrip from '@/components/common/EfFocusStrip.vue'
@@ -477,15 +478,12 @@ const modalError = computed(() => formError.value || saveError.value)
           <label class="form-label" for="gh-location">Vị trí</label>
           <BFormInput id="gh-location" v-model="form.location" maxlength="500" placeholder="VD: Khu A, Trại thực nghiệm NLU" />
         </div>
-        <div class="row g-3">
-          <div class="col-12 col-sm-6">
-            <label class="form-label" for="gh-lat">Vĩ độ (GPS Lat)</label>
-            <BFormInput id="gh-lat" v-model="form.gpsLat" type="number" step="any" min="-90" max="90" placeholder="VD: 10.8712" />
-          </div>
-          <div class="col-12 col-sm-6">
-            <label class="form-label" for="gh-lng">Kinh độ (GPS Lng)</label>
-            <BFormInput id="gh-lng" v-model="form.gpsLng" type="number" step="any" min="-180" max="180" placeholder="VD: 106.7915" />
-          </div>
+        <div>
+          <span class="form-label d-block">Toạ độ GPS</span>
+          <EfGpsPicker
+            :model-value="{ lat: form.gpsLat ? Number(form.gpsLat) : null, lng: form.gpsLng ? Number(form.gpsLng) : null }"
+            @update:model-value="(v) => { form.gpsLat = v.lat?.toString() ?? ''; form.gpsLng = v.lng?.toString() ?? '' }"
+          />
         </div>
         <div class="row g-3">
           <div class="col-12 col-sm-6">

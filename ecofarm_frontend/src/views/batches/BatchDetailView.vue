@@ -51,6 +51,7 @@ const assigned = computed(() => assignedStore.workers)
 const roles = computed(() => userStore.user?.role ?? [])
 const isEngineer = computed(() => roles.value.includes('ENGINEER'))
 const isFarmer = computed(() => roles.value.includes('FARMER'))
+const isQc = computed(() => roles.value.includes('QUALITY_CONTROL'))
 const isAdmin = computed(() => roles.value.includes('ADMIN'))
 const canManage = computed(() => isEngineer.value)
 const canViewShipments = computed(
@@ -704,6 +705,7 @@ const traceable = computed(() =>
                 :batch-id="id"
                 :is-engineer="isEngineer"
                 :is-farmer="isFarmer"
+                :is-qc="isQc"
                 :locked="locked"
                 :workers="assigned"
               />

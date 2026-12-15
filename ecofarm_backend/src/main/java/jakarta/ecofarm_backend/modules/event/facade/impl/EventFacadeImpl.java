@@ -329,13 +329,6 @@ public class EventFacadeImpl implements EventFacade {
         String targetHash = CanonicalJsonUtil.hashJson(event.getEventData());
         createMetaEvent(batch, EventType.EVENT_APPROVED, targetHash, principal.getId(), now, OutboxTarget.PRIVATE);
 
-        Object occurredAtRaw = parsePayload(event.getEventData()).get("occurredAt");
-        long eventOccurredAt = occurredAtRaw instanceof Number n ? n.longValue() : now;
-        advanceBatchStage(event.getEventType(), batch, eventOccurredAt);
-        if (event.getEventType() == EventType.POLLINATION) {
-            recalculateExpectedHarvestDate(batch, eventOccurredAt);
-        }
-
         return BaseResponse.build(toResponse(event));
     }
 
@@ -532,9 +525,6 @@ public class EventFacadeImpl implements EventFacade {
 
         if (batchTaskService != null) {
             batchTaskService.findByCompletionEventId(superseded.getId()).ifPresent(task -> {
-                if (task.getStatus() == TaskStatus.COMPLETED) {
-                    advanceBatchStage(newEvent.getEventType(), batch, occurredAt);
-                }
                 if (request.getAmendReason().reopensTask()) {
                     task.setStatus(TaskStatus.ASSIGNED);
                     task.setCompletedAt(null);
