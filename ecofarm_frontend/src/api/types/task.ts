@@ -66,9 +66,9 @@ export interface BatchTask {
   taskType: string
   description: string | null
   assignedById: number | null
-  assignedAt: number | null
-  dueDate: number | null
-  completedAt: number | null
+  assignedAt: string | null
+  dueDate: string | null
+  completedAt: string | null
   status: TaskStatus
   eventId: number | null
   completionEventId: number | null

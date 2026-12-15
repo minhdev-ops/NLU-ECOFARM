@@ -28,6 +28,7 @@ import jakarta.ecofarm_backend.infrastructure.service.BatchTaskService;
 import jakarta.ecofarm_backend.infrastructure.service.CultivationEventService;
 import jakarta.ecofarm_backend.infrastructure.service.OutboxEventService;
 import jakarta.ecofarm_backend.infrastructure.service.UserService;
+import jakarta.ecofarm_backend.infrastructure.service.VarietyService;
 import jakarta.ecofarm_backend.infrastructure.service.impl.EventSchemaServiceImpl;
 import jakarta.ecofarm_backend.modules.batch.dto.BatchDetailResponse;
 import jakarta.ecofarm_backend.modules.batch.dto.TransitionBatchStatusRequest;
@@ -191,6 +192,7 @@ class BatchStatusTransitionTest {
         inject(eventFacade, "userService", userService);
         inject(eventFacade, "currentUser", currentUser);
         inject(eventFacade, "batchTaskService", batchTaskService);
+        inject(eventFacade, "varietyService", proxy(VarietyService.class, (p, m, a) -> m.getName().equals("findById") && Long.valueOf(2L).equals(a[0]) ? variety : null));
 
         batchTaskFacade = new BatchTaskFacadeImpl();
         inject(batchTaskFacade, "batchTaskService", batchTaskService);

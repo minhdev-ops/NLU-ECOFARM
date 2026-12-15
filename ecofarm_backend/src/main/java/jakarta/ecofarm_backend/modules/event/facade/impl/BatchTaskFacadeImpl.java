@@ -34,6 +34,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.EnumSet;
@@ -309,13 +310,17 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
                 .taskType(task.getTaskType() == null ? null : task.getTaskType().name())
                 .description(task.getDescription())
                 .assignedById(task.getAssignedBy() == null ? null : task.getAssignedBy().getId())
-                .assignedAt(task.getAssignedAt())
-                .dueDate(task.getDueDate())
-                .completedAt(task.getCompletedAt())
+                .assignedAt(toIso(task.getAssignedAt()))
+                .dueDate(toIso(task.getDueDate()))
+                .completedAt(toIso(task.getCompletedAt()))
                 .status(task.getStatus() == null ? null : task.getStatus().name())
                 .eventId(task.getEvent() == null ? null : task.getEvent().getId())
                 .completionEventId(task.getCompletionEvent() == null ? null : task.getCompletionEvent().getId())
                 .build();
+    }
+
+    private static String toIso(Long epochMillis) {
+        return epochMillis == null ? null : Instant.ofEpochMilli(epochMillis).toString();
     }
 
     private long parseOccurredAt(String raw, long defaultNow) {

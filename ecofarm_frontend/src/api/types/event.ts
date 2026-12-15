@@ -44,7 +44,7 @@ export interface CultivationEvent {
   occurredAt: string | number | null
   recordedAt: string | number | null
   reviewedById?: number | null
-  reviewedAt?: number | null
+  reviewedAt?: string | null
   amendsEventId: number | null
   batchCode?: string | null
   greenhouseId?: number | null
@@ -281,6 +281,13 @@ export const EVENT_FIELDS: Record<
   SWEETENING_START: [
     { key: 'startDate', label: 'Ngày bắt đầu', type: 'datetime-local' },
     { key: 'expectedDays', label: 'Số ngày dự kiến', type: 'number' },
+  ],
+  TASK_ASSIGNED: [
+    { key: 'assignedAt', label: 'Giao lúc', type: 'datetime-local' },
+    { key: 'dueDate', label: 'Hạn hoàn thành', type: 'datetime-local' },
+    { key: 'taskType', label: 'Loại công việc', type: 'text' },
+    { key: 'workerName', label: 'Người thực hiện', type: 'text' },
+    { key: 'taskName', label: 'Tên công việc', type: 'text' },
   ],
 }
 
