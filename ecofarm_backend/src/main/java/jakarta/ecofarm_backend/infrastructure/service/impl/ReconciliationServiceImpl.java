@@ -83,14 +83,16 @@ public class ReconciliationServiceImpl implements ReconciliationService {
     private String resolveResult(String dbRoot,
                                  Anchor privateAnchor, String privateRoot,
                                  Anchor publicAnchor, String publicRoot) {
-        if (privateAnchor == null || privateRoot == null) {
+        if (privateAnchor == null && publicAnchor == null) {
             return "MISMATCH_DB_PRIVATE";
         }
-        if (dbRoot == null || !dbRoot.equalsIgnoreCase(privateRoot)) {
-            return "MISMATCH_DB_PRIVATE";
+        if (privateAnchor != null) {
+            if (privateRoot == null || dbRoot == null || !dbRoot.equalsIgnoreCase(privateRoot)) {
+                return "MISMATCH_DB_PRIVATE";
+            }
         }
         if (publicAnchor != null) {
-            if (publicRoot == null || !dbRoot.equalsIgnoreCase(publicRoot)) {
+            if (publicRoot == null || dbRoot == null || !dbRoot.equalsIgnoreCase(publicRoot)) {
                 return "MISMATCH_DB_PUBLIC";
             }
         }

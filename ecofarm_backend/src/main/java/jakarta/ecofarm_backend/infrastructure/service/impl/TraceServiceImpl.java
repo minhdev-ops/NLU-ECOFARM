@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.ecofarm_backend.common.dto.response.AnchorResponse;
 import jakarta.ecofarm_backend.common.enums.AnchorStatus;
 import jakarta.ecofarm_backend.common.enums.EventChainStatus;
+import jakarta.ecofarm_backend.common.enums.EventReviewStatus;
 import jakarta.ecofarm_backend.common.enums.VerifyResultStatus;
 import jakarta.ecofarm_backend.common.util.BlockchainChainUtil;
 import jakarta.ecofarm_backend.common.util.BlockchainPayloadUtil;
@@ -567,6 +568,7 @@ public class TraceServiceImpl implements TraceService {
             List<CultivationEvent> subset = allEvents.stream()
                     .filter(e -> e.getSeq() != null && e.getSeq() >= fromSeq && e.getSeq() <= toSeq)
                     .filter(e -> e.getStatus() == null || e.getStatus() == EventChainStatus.CONFIRMED)
+                    .filter(e -> e.getReviewStatus() != EventReviewStatus.REJECTED)
                     .toList();
             return subset.isEmpty() ? allEvents : subset;
         } catch (Exception e) {

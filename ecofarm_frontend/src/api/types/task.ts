@@ -1,3 +1,6 @@
+import type { BatchStatus } from './batch'
+import { allowedEventTypesForStatus } from './event'
+
 export type TaskStatus = 'ASSIGNED' | 'COMPLETED' | 'UNCOMPLETED' | 'CANCELLED'
 
 export type TaskType =
@@ -5,6 +8,7 @@ export type TaskType =
   | 'POLLINATION'
   | 'IRRIGATE'
   | 'FERTILIZE_IRRIGATE'
+  | 'SPRAY_PESTICIDE'
   | 'PRUNE_SHOOTS'
   | 'POLLINATION_ISOLATION'
   | 'GROWTH_MILESTONE'
@@ -33,11 +37,28 @@ export const FARMER_TASK_TYPES: TaskType[] = [
   'POLLINATION_ISOLATION',
   'IRRIGATE',
   'FERTILIZE_IRRIGATE',
+  'SPRAY_PESTICIDE',
   'PRUNE_SHOOTS',
   'NOTE',
 ]
 
 export const QC_TASK_TYPES: TaskType[] = ['START_SAMPLE_TESTING', 'HARVEST']
+
+export const allowedTaskTypesForStatus = (
+  status: BatchStatus | undefined,
+  role: 'FARMER' | 'QUALITY_CONTROL',
+): TaskType[] => {
+  if (!status) {
+    return role === 'FARMER' ? FARMER_TASK_TYPES : QC_TASK_TYPES
+  }
+  if (role === 'QUALITY_CONTROL') {
+    if (status === 'QUARANTINE') return ['START_SAMPLE_TESTING']
+    if (status === 'SAMPLE_TESTING') return ['START_SAMPLE_TESTING', 'HARVEST']
+    return []
+  }
+  const allowed = new Set<string>(allowedEventTypesForStatus(status))
+  return FARMER_TASK_TYPES.filter((t) => allowed.has(t))
+}
 
 export interface BatchTask {
   id: number
@@ -73,6 +94,7 @@ export const TASK_TYPE_LABELS: Record<string, string> = {
   POLLINATION: 'Thụ phấn',
   IRRIGATE: 'Tưới nước',
   FERTILIZE_IRRIGATE: 'Bón phân',
+  SPRAY_PESTICIDE: 'Phun thuốc',
   PRUNE_SHOOTS: 'Tỉa chồi',
   POLLINATION_ISOLATION: 'Cách li',
   GROWTH_MILESTONE: 'Ra lá',
@@ -126,6 +148,12 @@ export const TASK_FIELDS: Record<
     { key: 'amountKg', label: 'Khối lượng (kg)', type: 'number' },
     { key: 'unit', label: 'Đơn vị', type: 'select', options: ['kg', 'l'] },
     { key: 'appliedAt', label: 'Thời điểm', type: 'datetime-local' },
+  ],
+  SPRAY_PESTICIDE: [
+    { key: 'pesticideName', label: 'Tên thuốc', type: 'text' },
+    { key: 'dosage', label: 'Liều lượng', type: 'number' },
+    { key: 'unit', label: 'Đơn vị', type: 'select', options: ['ml', 'g'] },
+    { key: 'appliedAt', label: 'Thời điểm phun', type: 'datetime-local' },
   ],
   PRUNE_SHOOTS: [
     { key: 'shootsRemoved', label: 'Số chồi đã tỉa', type: 'number' },

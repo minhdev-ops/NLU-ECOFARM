@@ -398,4 +398,30 @@ class QcServiceImplTest {
         assertEquals(4, res.record().getPassCount());
         assertEquals(1, res.record().getFailCount());
     }
+
+    @Test
+    void harvestKeepsBesuTxHashEvenWhenBlockNumberLookupFails() {
+        pendingRecord.applyStatus(QcRecordStatus.QC_PASSED);
+        java.util.List<jakarta.ecofarm_backend.infrastructure.persistence.entity.OutboxEvent> outboxes = new java.util.ArrayList<>();
+        inject(service, "outboxEventService", proxy(OutboxEventService.class, (p, m, a) -> switch (m.getName()) {
+            case "findNextSeqByBatchIdHash" -> 1;
+            case "persist" -> {
+                outboxes.add((jakarta.ecofarm_backend.infrastructure.persistence.entity.OutboxEvent) a[0]);
+                yield null;
+            }
+            default -> 1;
+        }));
+        inject(service, "besuClient", new BesuClient() {
+            @Override public String sendTransaction(String data) { return "0xHARVEST_TX"; }
+            @Override public long getCurrentBlockNumber() throws IOException { throw new IOException("block lookup hiccup"); }
+        });
+
+        HarvestResult result = service.harvestBatch(new HarvestCommand(1L, System.currentTimeMillis(), 100, "Zone A", "ok", 9L, "127.0.0.1"));
+
+        assertEquals("0xHARVEST_TX", result.besuTxHash());
+        assertNull(result.besuBlockNumber());
+        assertEquals(1, outboxes.size());
+        assertEquals(jakarta.ecofarm_backend.infrastructure.persistence.entity.OutboxEvent.OutboxStatus.SUCCESS,
+                outboxes.get(0).getStatus());
+    }
 }

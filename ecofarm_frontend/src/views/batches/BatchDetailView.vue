@@ -702,6 +702,7 @@ const traceable = computed(() =>
               <TaskList
                 ref="taskListRef"
                 :batch-id="id"
+                :batch-status="data.status"
                 :is-engineer="isEngineer"
                 :is-farmer="isFarmer"
                 :locked="locked"

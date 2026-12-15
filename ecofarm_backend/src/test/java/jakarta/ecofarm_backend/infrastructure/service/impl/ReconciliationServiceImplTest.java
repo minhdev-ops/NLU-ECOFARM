@@ -110,6 +110,29 @@ class ReconciliationServiceImplTest {
                 "0xROOT", new Anchor(), "0xROOT", new Anchor(), "0xWRONG"));
         assertEquals("OK", invokePrivate(service, "resolveResult",
                 "0xROOT", new Anchor(), "0xROOT", new Anchor(), "0xROOT"));
+        assertEquals("OK", invokePrivate(service, "resolveResult",
+                "0xROOT", null, null, new Anchor(), "0xroot"));
+        assertEquals("MISMATCH_DB_PUBLIC", invokePrivate(service, "resolveResult",
+                "0xROOT", null, null, new Anchor(), null));
+        assertEquals("MISMATCH_DB_PUBLIC", invokePrivate(service, "resolveResult",
+                "0xROOT", null, null, new Anchor(), "0xWRONG"));
+    }
+
+    @Test
+    void publicOnlySnapshotFromDailyAnchorReconcilesOk() {
+        snapshots = List.of(snapshot(3L, ROOT));
+        anchors = List.of(Anchor.builder().id(5L).chainName(BlockchainChainUtil.PUBLIC_CHAIN).blockchainTxHash("0xPOLY").build());
+        inject(service, "polygonClient", new PolygonClient() {
+            @Override
+            public String getTransactionInput(String txHash) {
+                return BESU_TX_INPUT;
+            }
+        });
+
+        ReconciliationView item = service.reconcileAll().get(0);
+        assertNull(item.privateRoot());
+        assertEquals(ROOT, item.publicRoot());
+        assertEquals("OK", item.result());
     }
 
     @Test
