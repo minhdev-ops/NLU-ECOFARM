@@ -39,7 +39,7 @@ public class BatchTaskResource {
 
     @GET
     @Path("/{id}/tasks")
-    @RequireRoles({"ENGINEER", "FARMER", "ADMIN"})
+    @RequireRoles({"ENGINEER", "FARMER", "ADMIN", "QUALITY_CONTROL"})
     public BaseResponse<CursorPageResponse<BatchTaskResponse>> findTasks(@PathParam("id") @Positive Long id,
                                                                         @QueryParam("lastIndex") @Positive Long lastIndex,
                                                                         @QueryParam("status") TaskStatus status) {

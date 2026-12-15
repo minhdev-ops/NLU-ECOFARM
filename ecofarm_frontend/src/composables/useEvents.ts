@@ -8,6 +8,9 @@ export const useEventsQuery = (batchId: Ref<number>) =>
     queryKey: ['events', batchId],
     queryFn: () => eventService.listEvents(batchId.value),
     enabled: () => batchId.value > 0,
+    refetchInterval: 10_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
   })
 
 export const useCreateEventMutation = (batchId: Ref<number>) => {
@@ -17,6 +20,7 @@ export const useCreateEventMutation = (batchId: Ref<number>) => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['events', batchId] })
       queryClient.invalidateQueries({ queryKey: ['batch', batchId] })
+      queryClient.invalidateQueries({ queryKey: ['tasks', batchId] })
     },
   })
 }

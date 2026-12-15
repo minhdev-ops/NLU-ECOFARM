@@ -4,6 +4,8 @@ import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
 import jakarta.ecofarm_backend.common.enums.BatchEvent;
 import jakarta.ecofarm_backend.common.enums.BatchStatus;
 import jakarta.ecofarm_backend.common.enums.ErrorCode;
+import jakarta.ecofarm_backend.common.enums.EventChainStatus;
+import jakarta.ecofarm_backend.common.enums.EventReviewStatus;
 import jakarta.ecofarm_backend.common.enums.EventType;
 import jakarta.ecofarm_backend.common.enums.OutboxTarget;
 import jakarta.ecofarm_backend.common.enums.RoleEnum;
@@ -30,6 +32,7 @@ import jakarta.ecofarm_backend.infrastructure.service.impl.EventSchemaServiceImp
 import jakarta.ecofarm_backend.modules.batch.dto.BatchDetailResponse;
 import jakarta.ecofarm_backend.modules.batch.dto.TransitionBatchStatusRequest;
 import jakarta.ecofarm_backend.modules.event.dto.BatchTaskResponse;
+import jakarta.ecofarm_backend.modules.event.dto.CompleteTaskRequest;
 import jakarta.ecofarm_backend.modules.event.dto.CreateEventRequest;
 import jakarta.ecofarm_backend.modules.event.dto.CreateTaskRequest;
 import jakarta.ecofarm_backend.modules.event.dto.EventResponse;
@@ -52,10 +55,13 @@ class BatchStatusTransitionTest {
     private BatchFacadeImpl batchFacade;
     private EventFacadeImpl eventFacade;
     private BatchTaskFacadeImpl batchTaskFacade;
+    private BatchService batchService;
     private Batch batch;
+    private BatchTask task;
     private User engineer;
     private User farmer;
     private User qcUser;
+    private CultivationEvent unreviewedEvent;
     private final List<OutboxEvent> outboxEvents = new ArrayList<>();
     private final List<BatchTask> savedTasks = new ArrayList<>();
 
@@ -94,10 +100,18 @@ class BatchStatusTransitionTest {
                 .status(BatchStatus.DRAFT)
                 .startDate(System.currentTimeMillis() - 86_400_000L * 5)
                 .build();
+        task = BatchTask.builder()
+                .id(200L)
+                .batch(batch)
+                .taskType(EventType.SOWING)
+                .worker(engineer)
+                .status(TaskStatus.ASSIGNED)
+                .build();
+        unreviewedEvent = null;
         outboxEvents.clear();
         savedTasks.clear();
 
-        BatchService batchService = proxy(BatchService.class, (p, m, a) -> switch (m.getName()) {
+        batchService = proxy(BatchService.class, (p, m, a) -> switch (m.getName()) {
             case "findById" -> batch;
             case "save" -> a[0];
             case "isAssigned" -> true;
@@ -115,6 +129,8 @@ class BatchStatusTransitionTest {
             return Optional.empty();
         });
         CultivationEventService eventService = proxy(CultivationEventService.class, (p, m, a) -> switch (m.getName()) {
+            case "findById" -> Optional.ofNullable(unreviewedEvent)
+                    .filter(ev -> ev.getId().equals(a[0]));
             case "findTopByBatchIdOrderBySeqDesc" -> Optional.empty();
             case "save" -> {
                 CultivationEvent ev = (CultivationEvent) a[0];
@@ -131,6 +147,7 @@ class BatchStatusTransitionTest {
         BatchTaskService batchTaskService = proxy(BatchTaskService.class, (p, m, a) -> switch (m.getName()) {
             case "findByCompletionEventId" -> Optional.empty();
             case "findByBatchAndStatus" -> List.of();
+            case "findById" -> Optional.of(task);
             case "save" -> {
                 BatchTask t = (BatchTask) a[0];
                 if (t.getId() == null) inject(t, "id", (long) (savedTasks.size() + 1));
@@ -155,6 +172,15 @@ class BatchStatusTransitionTest {
         inject(batchFacade, "userService", userService);
         inject(batchFacade, "auditLogService", proxy(AuditLogService.class, (p, m, a) -> null));
         inject(batchFacade, "currentUser", currentUser);
+
+        BatchTaskService taskService = proxy(BatchTaskService.class, (p, m, a) -> switch (m.getName()) {
+            case "findByCompletionEventId" -> Optional.empty();
+            case "existsByCompletionEventId" -> false;
+            case "findByBatchAndStatus" -> List.of();
+            case "findById" -> Optional.of(task);
+            case "save" -> { savedTasks.add((BatchTask) a[0]); yield a[0]; }
+            default -> throw new AssertionError("Unexpected BatchTaskService: " + m.getName());
+        });
 
         eventFacade = new EventFacadeImpl();
         inject(eventFacade, "batchService", batchService);
@@ -214,6 +240,55 @@ class BatchStatusTransitionTest {
         eventFacade.createEvent(100L, pollReq);
         assertEquals(BatchStatus.POLLINATED, batch.getStatus());
         assertNotNull(batch.getExpectedHarvestDate());
+    }
+
+    @Test
+    void pollinationCanBeRedoneWhileBatchIsPollinated() {
+        batch.applyStatus(BatchStatus.POLLINATED);
+        CreateEventRequest pollReq = new CreateEventRequest();
+        pollReq.setEventType(EventType.POLLINATION);
+        pollReq.setData(Map.of("pollinationDate", "2026-01-20T08:00", "method", "manual", "flowerCount", 300));
+
+        BaseResponse<EventResponse> res = eventFacade.createEvent(100L, pollReq);
+
+        assertEquals(EventType.POLLINATION.name(), res.getData().getEventType());
+        assertEquals(BatchStatus.POLLINATED, batch.getStatus());
+    }
+
+    @Test
+    void completingTaskAdvancesBatchStage() {
+        CompleteTaskRequest req = new CompleteTaskRequest();
+        req.setOccurredAt(java.time.Instant.now().minusSeconds(60).toString());
+        req.setData(Map.of("varietyId", 2L, "sowDate", "2026-01-01", "seedLot", "LOT-1", "quantity", 500));
+
+        batchTaskFacade.completeTask(200L, req);
+
+        assertEquals(TaskStatus.COMPLETED, task.getStatus());
+        assertEquals(BatchStatus.SEEDED, batch.getStatus());
+    }
+
+    @Test
+    void approvingEventDoesNotAdvanceBatchStage() {
+        unreviewedEvent = CultivationEvent.builder()
+                .id(300L)
+                .batch(batch)
+                .eventType(EventType.SOWING)
+                .status(EventChainStatus.PENDING)
+                .reviewStatus(EventReviewStatus.UNREVIEWED)
+                .recordedBy(farmer)
+                .recordedAt(System.currentTimeMillis() - 60_000L)
+                .eventData("{\"occurredAt\":" + (System.currentTimeMillis() - 60_000L) + ",\"data\":{}}")
+                .build();
+
+        eventFacade.approve(300L);
+
+        assertEquals(EventReviewStatus.APPROVED, unreviewedEvent.getReviewStatus());
+        assertEquals(BatchStatus.SEEDED, batch.getStatus());
+        assertEquals(1, savedTasks.size());
+        BatchTask completed = savedTasks.get(0);
+        assertEquals(TaskStatus.COMPLETED, completed.getStatus());
+        assertEquals(EventType.SOWING, completed.getTaskType());
+        assertEquals(farmer, completed.getWorker());
     }
 
     @Test

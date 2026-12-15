@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @ApplicationScoped
 public class EventSchemaServiceImpl implements EventSchemaService {
@@ -34,6 +35,12 @@ public class EventSchemaServiceImpl implements EventSchemaService {
             Map.entry(EventType.TASK_ASSIGNED, List.of("taskId", "taskType", "workerId", "assignedAt"))
     );
 
+    private static final Set<String> NUMERIC = Set.of(
+            "varietyId", "quantity", "flowerCount", "waterLiters", "amountKg", "shootsRemoved",
+            "isolationDays", "brix", "sampleCount", "nodeCount", "selectedCount", "rejectedCount",
+            "avgDiameterCm", "avgWeightGrams", "expectedDays", "totalWeightKg", "taskId", "workerId"
+    );
+
     @Override
     public List<String> validate(EventType type, Map<String, Object> data) {
         List<String> fields = REQUIRED.get(type);
@@ -50,6 +57,19 @@ public class EventSchemaServiceImpl implements EventSchemaService {
                 errors.add("Thiếu trường bắt buộc: " + field);
             }
         }
+        for (Map.Entry<String, Object> entry : data.entrySet()) {
+            String field = entry.getKey();
+            Object value = entry.getValue();
+            if (!NUMERIC.contains(field) || value == null) {
+                continue;
+            }
+            Double number = toDouble(value);
+            if (number == null || !Double.isFinite(number)) {
+                errors.add("Giá trị phải là số hợp lệ: " + field);
+            } else if (number < 0) {
+                errors.add("Không được nhập số âm: " + field);
+            }
+        }
         if (type == EventType.GROWTH_MILESTONE) {
             Object stage = data.get("stage");
             if (stage != null && !"TWO_LEAVES".equals(stage) && !"SIX_LEAVES".equals(stage)) {
@@ -64,5 +84,19 @@ public class EventSchemaServiceImpl implements EventSchemaService {
             }
         }
         return errors;
+    }
+
+    private static Double toDouble(Object value) {
+        if (value instanceof Number n) {
+            return n.doubleValue();
+        }
+        if (value instanceof String s && !s.isBlank()) {
+            try {
+                return Double.parseDouble(s.trim());
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        return null;
     }
 }

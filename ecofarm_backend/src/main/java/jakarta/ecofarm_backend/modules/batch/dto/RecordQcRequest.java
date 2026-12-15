@@ -28,7 +28,6 @@ public class RecordQcRequest {
     @Size(min = 5, max = 5, message = "Phải nhập đúng 5 mẫu cân nặng")
     private List<@NotNull(message = "Mẫu cân nặng không được null") @DecimalMin(value = ValidationConstants.QC_MIN_WEIGHT, message = "Cân nặng tối thiểu 0.1 kg") @DecimalMax(value = ValidationConstants.QC_MAX_WEIGHT, message = "Cân nặng tối đa 10.0 kg") Double> weightSamples;
 
-    @NotNull(message = "Kết quả đánh giá (passed) không được để trống")
     private Boolean passed;
 
     private List<String> photoHashes;

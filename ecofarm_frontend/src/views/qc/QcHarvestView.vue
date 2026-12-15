@@ -33,7 +33,8 @@ const router = useRouter()
 const userStore = useUserStore()
 
 const roles = computed(() => userStore.user?.role ?? [])
-const canReviewQc = computed(() => roles.value.includes('ADMIN') || roles.value.includes('ENGINEER') || roles.value.includes('QUALITY_CONTROL'))
+const canReviewQc = computed(() => roles.value.includes('ADMIN') || roles.value.includes('ENGINEER'))
+const isQc = computed(() => roles.value.includes('QUALITY_CONTROL'))
 
 // Batch selection
 const selectedBatchId = ref<number | null>(null)
@@ -331,7 +332,7 @@ const handleSubmitQc = async () => {
       data: {
         brixSamples,
         weightSamples,
-        passed: engineerPassed.value,
+        ...(canReviewQc.value ? { passed: engineerPassed.value } : {}),
         harvestDate: dateInputToEpochMs(harvestDate.value),
         notes: qcNote.value.trim() || null,
         photoHashes: photoHashes.value.length > 0 ? photoHashes.value : undefined,
@@ -862,12 +863,12 @@ const selectBatch = (id: number) => {
               </div>
             </section>
 
-            <section class="ef-panel">
+            <section v-if="canReviewQc || isQc" class="ef-panel">
               <div class="ef-panel__head">
-                <h2 class="ef-panel__title">Kết luận của kỹ sư</h2>
+                <h2 class="ef-panel__title">{{ canReviewQc ? 'Kết luận của kỹ sư' : 'Minh chứng kiểm định' }}</h2>
               </div>
               <div class="ef-panel__body">
-                <label class="ef-switch" for="passedSwitch">
+                <label v-if="canReviewQc" class="ef-switch" for="passedSwitch">
                   <input
                     id="passedSwitch"
                     v-model="engineerPassed"
@@ -883,7 +884,7 @@ const selectBatch = (id: number) => {
                   </span>
                 </label>
 
-                <div class="mt-3">
+                <div v-if="canReviewQc" class="mt-3">
                   <span class="ef-label d-block">Ngày thu hoạch dự kiến</span>
                   <EfDatePicker id="harvestDateInput" v-model="harvestDate" label="ngày thu hoạch dự kiến" size="sm" />
                 </div>
@@ -917,7 +918,8 @@ const selectBatch = (id: number) => {
 
                 <p class="qc-submit-hint">
                   <FontAwesomeIcon icon="circle-info" aria-hidden="true" />
-                  Kết quả được neo vào nhật ký lô sau khi lưu; lô chỉ được phép thu hoạch khi đạt.
+                  <template v-if="canReviewQc">Kết quả được neo vào nhật ký lô sau khi lưu; lô chỉ được phép thu hoạch khi đạt.</template>
+                  <template v-else>Số liệu đo đạc được gửi để kỹ sư phụ trách kết luận đạt/không đạt.</template>
                 </p>
               </div>
             </section>
@@ -934,7 +936,8 @@ const selectBatch = (id: number) => {
             {{ isFormReady ? 'Đủ 5/5 mẫu hợp lệ — sẵn sàng lưu' : notReadyReason }}
           </span>
           <span class="qc-actionbar__sub">
-            {{ engineerPassed ? 'Kết luận: ĐẠT — cho phép thu hoạch' : 'Kết luận: CHƯA ĐẠT' }}
+            <template v-if="canReviewQc">{{ engineerPassed ? 'Kết luận: ĐẠT — cho phép thu hoạch' : 'Kết luận: CHƯA ĐẠT' }}</template>
+            <template v-else>Ghi nhận số liệu đo đạc</template>
             <span class="qc-actionbar__sep">·</span>
             {{ filledSampleCount }}/5 mẫu
           </span>
@@ -944,6 +947,7 @@ const selectBatch = (id: number) => {
             <FontAwesomeIcon icon="chevron-up" aria-hidden="true" /> Nhập liệu
           </BButton>
           <BButton
+            v-if="canReviewQc || isQc"
             variant="primary"
             :disabled="recordQcMutation.isPending.value"
             @click="isFormReady ? handleSubmitQc() : scrollToSamples()"

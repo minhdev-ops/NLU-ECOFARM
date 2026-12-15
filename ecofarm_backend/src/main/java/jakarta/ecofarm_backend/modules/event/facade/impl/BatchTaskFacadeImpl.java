@@ -46,8 +46,7 @@ import java.util.Set;
 public class BatchTaskFacadeImpl implements BatchTaskFacade {
 
     private static final Set<EventType> QC_TASK_TYPES = EnumSet.of(
-            EventType.START_SAMPLE_TESTING,
-            EventType.HARVEST
+            EventType.START_SAMPLE_TESTING
     );
     private static final Set<EventType> FARMER_TASK_TYPES = EnumSet.of(
             EventType.SOWING,
@@ -207,8 +206,14 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
             throw new PermissionDeniedException(ErrorCode.BATCH_NOT_ASSIGNED);
         }
 
+        boolean qcOnly = principal.hasRole(RoleEnum.QUALITY_CONTROL.name())
+                && !principal.hasRole(RoleEnum.ENGINEER.name())
+                && !principal.hasRole(RoleEnum.ADMIN.name())
+                && !principal.hasRole(RoleEnum.PACKER.name())
+                && !principal.hasRole(RoleEnum.FARMER.name());
+
         Long cursor = lastIndex == null || lastIndex <= 0 ? null : lastIndex;
-        Long workerId = farmerOnly ? principal.getId() : null;
+        Long workerId = farmerOnly || qcOnly ? principal.getId() : null;
         List<BatchTask> tasks = batchTaskService.findPage(batchId, workerId, cursor, status, PageCriteria.LENGTH + 1);
         boolean hasMore = tasks.size() > PageCriteria.LENGTH;
         List<BatchTask> page = hasMore ? tasks.subList(0, PageCriteria.LENGTH) : tasks;
@@ -247,7 +252,7 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
                 .actorId(principal.getId())
                 .build());
 
-        // Stage advances only after approval
+        eventFacade.advanceBatchStage(task.getTaskType(), batch, occurredAt);
 
         task.setCompletedAt(now);
         task.setStatus(TaskStatus.COMPLETED);

@@ -156,14 +156,14 @@ public class BatchResource {
 
     @POST
     @Path("/{id}/qc/review")
-    @RequireRoles({"ADMIN", "ENGINEER", "QUALITY_CONTROL"})
+    @RequireRoles({"ADMIN", "ENGINEER"})
     public BaseResponse<QcResponse> reviewQc(@PathParam("id") @Positive Long id, @Valid ReviewQcRequest request) {
         return batchFacade.reviewQc(id, request);
     }
 
     @POST
     @Path("/{id}/harvest")
-    @RequireRoles({"ENGINEER", "QUALITY_CONTROL"})
+    @RequireRoles({"ENGINEER"})
     public BaseResponse<HarvestResponse> harvestBatch(@PathParam("id") @Positive Long id, @Valid HarvestRequest request) {
         return batchFacade.harvestBatch(id, request);
     }

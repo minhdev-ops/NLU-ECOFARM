@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import EfFilterPanel from '@/components/common/EfFilterPanel.vue'
+import EfGpsPicker from '@/components/common/EfGpsPicker.vue'
 import EfSelect from '@/components/common/EfSelect.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
 import EfFocusStrip from '@/components/common/EfFocusStrip.vue'
@@ -222,8 +223,11 @@ const resetFilter = () => {
 
 const formatArea = (value: number | null) =>
   value == null ? '—' : `${value.toLocaleString('vi-VN')} m²`
+const isNum = (v: number | null): v is number => v != null && Number.isFinite(v)
+const hasGps = (row: Greenhouse) => isNum(row.gpsLat) && isNum(row.gpsLng)
 const formatGps = (row: Greenhouse) =>
-  row.gpsLat != null && row.gpsLng != null ? `${row.gpsLat}, ${row.gpsLng}` : null
+  hasGps(row) ? `${row.gpsLat}, ${row.gpsLng}` : '—'
+const mapsUrl = (row: Greenhouse) => `https://www.google.com/maps/search/?api=1&query=${row.gpsLat},${row.gpsLng}`
 const codeLocked = computed(() => Boolean(editing.value && (editing.value.batchCount ?? 0) > 0 && editing.value.code))
 const modalError = computed(() => formError.value || saveError.value)
 </script>
@@ -243,9 +247,6 @@ const modalError = computed(() => formError.value || saveError.value)
     <EfFocusStrip
       lead-label="Nhà màng"
       :lead-value="greenhouseTotal ?? focus.total"
-      :lead-hint="typeof greenhouseTotal === 'number'
-        ? `Trong trang này: ${focus.active}/${focus.total} đang canh tác.`
-        : `${focus.active}/${focus.total} nhà màng đã tải đang canh tác.`"
       :tone="focus.active === 0 ? 'danger' : 'agri'"
       :items="[
         { label: 'Bảo trì', value: focus.maintenance, tone: 'warn' },
@@ -330,8 +331,13 @@ const modalError = computed(() => formError.value || saveError.value)
               <td class="ef-mono fw-semibold">{{ row.code || '—' }}</td>
               <td class="ef-cell-strong">{{ row.name }}</td>
               <td class="text-body-secondary">
-                <div>{{ row.location || '—' }}</div>
-                <div v-if="formatGps(row)" class="small ef-mono text-body-tertiary">{{ formatGps(row) }}</div>
+                <div v-if="hasGps(row)">
+                  <a :href="mapsUrl(row)" target="_blank" rel="noopener noreferrer" :title="`GPS: ${formatGps(row)}`">
+                    <FontAwesomeIcon icon="location-dot" />
+                    {{ row.location || 'Xem trên Google Maps' }}
+                  </a>
+                </div>
+                <div v-else>{{ row.location || '—' }}</div>
               </td>
               <td class="ef-cell-num">{{ formatArea(row.areaSqm) }}</td>
               <td class="ef-cell-num">{{ row.batchCount ?? 0 }}</td>
@@ -389,9 +395,13 @@ const modalError = computed(() => formError.value || saveError.value)
           <div class="ef-mcard__head">
             <div class="ef-mcard__id">
               <span class="ef-mcard__code">{{ row.code || '—' }} · {{ row.name }}</span>
-              <span v-if="row.location || formatGps(row)" class="ef-mcard__sub">
-                {{ [row.location, formatGps(row)].filter(Boolean).join(' · ') }}
+              <span v-if="hasGps(row)" class="ef-mcard__sub">
+                <a :href="mapsUrl(row)" target="_blank" rel="noopener noreferrer" :title="`GPS: ${formatGps(row)}`">
+                  <FontAwesomeIcon icon="location-dot" />
+                  {{ row.location || 'Xem trên Google Maps' }}
+                </a>
               </span>
+              <span v-else-if="row.location" class="ef-mcard__sub">{{ row.location }}</span>
             </div>
             <SoftBadge
               :variant="badgeVariant[row.status]"
@@ -465,15 +475,12 @@ const modalError = computed(() => formError.value || saveError.value)
           <label class="form-label" for="gh-location">Vị trí</label>
           <BFormInput id="gh-location" v-model="form.location" maxlength="500" placeholder="VD: Khu A, Trại thực nghiệm NLU" />
         </div>
-        <div class="row g-3">
-          <div class="col-12 col-sm-6">
-            <label class="form-label" for="gh-lat">Vĩ độ (GPS Lat)</label>
-            <BFormInput id="gh-lat" v-model="form.gpsLat" type="number" step="any" min="-90" max="90" placeholder="VD: 10.8712" />
-          </div>
-          <div class="col-12 col-sm-6">
-            <label class="form-label" for="gh-lng">Kinh độ (GPS Lng)</label>
-            <BFormInput id="gh-lng" v-model="form.gpsLng" type="number" step="any" min="-180" max="180" placeholder="VD: 106.7915" />
-          </div>
+        <div>
+          <span class="form-label d-block">Toạ độ GPS</span>
+          <EfGpsPicker
+            :model-value="{ lat: form.gpsLat ? Number(form.gpsLat) : null, lng: form.gpsLng ? Number(form.gpsLng) : null }"
+            @update:model-value="(v) => { form.gpsLat = v.lat?.toString() ?? ''; form.gpsLng = v.lng?.toString() ?? '' }"
+          />
         </div>
         <div class="row g-3">
           <div class="col-12 col-sm-6">

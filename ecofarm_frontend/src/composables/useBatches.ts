@@ -22,6 +22,9 @@ export const useBatchQuery = (id: Ref<number>) =>
     queryKey: ['batch', id],
     queryFn: () => batchService.getBatch(id.value),
     enabled: () => id.value > 0,
+    refetchInterval: 10_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
   })
 
 export const useMyBatchesQuery = () =>

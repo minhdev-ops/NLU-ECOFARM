@@ -28,6 +28,7 @@ const props = defineProps<{
   batchStatus?: BatchStatus
   isEngineer: boolean
   isFarmer: boolean
+  isQc: boolean
   locked: boolean
   workers: { id: number; fullName: string }[]
 }>()
@@ -172,6 +173,14 @@ defineExpose({ openCreate })
               </BButton>
               <BButton
                 v-else-if="task.status === 'ASSIGNED' && isFarmer"
+                size="sm"
+                variant="primary"
+                @click="openComplete(task)"
+              >
+                Hoàn thành
+              </BButton>
+              <BButton
+                v-if="task.status === 'ASSIGNED' && isQc && QC_TASK_TYPES.includes(task.taskType as TaskType)"
                 size="sm"
                 variant="primary"
                 @click="openComplete(task)"
