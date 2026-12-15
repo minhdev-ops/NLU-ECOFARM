@@ -446,7 +446,10 @@ class BatchIsolationDaysTest {
                                 h.isolationRequest(BASE_HARVEST_DATE.minusDays(14), invalidDays)
                         )
                 );
-                assertEquals(ErrorCode.EVENT_ORDER_INVALID.getCode(), ex.getCode());
+                int expected = invalidDays < 0
+                        ? ErrorCode.EVENT_SCHEMA_INVALID.getCode()
+                        : ErrorCode.EVENT_ORDER_INVALID.getCode();
+                assertEquals(expected, ex.getCode());
             }
             assertEquals(BatchStatus.SWEETENING, h.batch.getStatus());
             assertTrue(h.savedEvents.isEmpty());

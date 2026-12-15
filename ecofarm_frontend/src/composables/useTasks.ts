@@ -8,6 +8,9 @@ export const useTasksQuery = (batchId: Ref<number>) =>
     queryKey: ['tasks', batchId],
     queryFn: () => taskService.listTasks(batchId.value),
     enabled: () => batchId.value > 0,
+    refetchInterval: 10_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
   })
 
 export const useCreateTaskMutation = (batchId: Ref<number>) => {
@@ -44,6 +47,9 @@ export const useCancelTaskMutation = (batchId: Ref<number>) => {
       taskService.cancelTask(payload.taskId, payload.reason),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tasks', batchId] })
+      queryClient.invalidateQueries({ queryKey: ['events', batchId] })
+      queryClient.invalidateQueries({ queryKey: ['event-review'] })
+      queryClient.invalidateQueries({ queryKey: ['batch', batchId] })
     },
   })
 }

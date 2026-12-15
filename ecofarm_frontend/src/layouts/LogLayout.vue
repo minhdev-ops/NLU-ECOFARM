@@ -50,7 +50,7 @@ const detailTarget = computed(() =>
         </div>
 
         <div class="ms-auto d-flex align-items-center gap-2">
-          <span class="ef-avatar d-none d-sm-inline-flex" :title="displayName" aria-hidden="true">{{ initials }}</span>
+          <span class="ef-avatar d-none d-sm-inline-flex justify-content-center" :title="displayName" aria-hidden="true">{{ initials }}</span>
           <span class="ef-user d-none d-md-flex">
             <span class="ef-user-name">{{ displayName }}</span>
             <span class="ef-user-role">{{ isFarmer ? 'Công nhân' : 'Kỹ sư' }}</span>

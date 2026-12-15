@@ -23,6 +23,8 @@ export const useRecordQcMutation = () => {
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ['batches', variables.batchId, 'qc'] })
       queryClient.invalidateQueries({ queryKey: ['batch', variables.batchId] })
+      queryClient.invalidateQueries({ queryKey: ['batch-latest-qc', variables.batchId] })
+      queryClient.invalidateQueries({ queryKey: ['events', variables.batchId] })
       queryClient.invalidateQueries({ queryKey: ['batches'] })
     },
   })
@@ -36,6 +38,8 @@ export const useReviewQcMutation = () => {
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ['batches', variables.batchId, 'qc'] })
       queryClient.invalidateQueries({ queryKey: ['batch', variables.batchId] })
+      queryClient.invalidateQueries({ queryKey: ['batch-latest-qc', variables.batchId] })
+      queryClient.invalidateQueries({ queryKey: ['events', variables.batchId] })
       queryClient.invalidateQueries({ queryKey: ['batches'] })
     },
   })
@@ -48,6 +52,8 @@ export const useHarvestMutation = () => {
       qcService.harvestBatch(batchId, data),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ['batch', variables.batchId] })
+      queryClient.invalidateQueries({ queryKey: ['batch-latest-qc', variables.batchId] })
+      queryClient.invalidateQueries({ queryKey: ['events', variables.batchId] })
       queryClient.invalidateQueries({ queryKey: ['batches'] })
     },
   })

@@ -59,6 +59,7 @@ class BatchStatusTransitionTest {
     private User engineer;
     private CultivationEvent unreviewedEvent;
     private final List<OutboxEvent> outboxEvents = new ArrayList<>();
+    private final List<BatchTask> savedTasks = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -88,6 +89,7 @@ class BatchStatusTransitionTest {
                 .status(TaskStatus.ASSIGNED)
                 .build();
         outboxEvents.clear();
+        savedTasks.clear();
 
         batchService = proxy(BatchService.class, (p, m, a) -> switch (m.getName()) {
             case "findById" -> batch;
@@ -135,9 +137,10 @@ class BatchStatusTransitionTest {
 
         BatchTaskService taskService = proxy(BatchTaskService.class, (p, m, a) -> switch (m.getName()) {
             case "findByCompletionEventId" -> Optional.empty();
+            case "existsByCompletionEventId" -> false;
             case "findByBatchAndStatus" -> List.of();
             case "findById" -> Optional.of(task);
-            case "save" -> a[0];
+            case "save" -> { savedTasks.add((BatchTask) a[0]); yield a[0]; }
             default -> throw new AssertionError("Unexpected BatchTaskService: " + m.getName());
         });
 
@@ -199,6 +202,19 @@ class BatchStatusTransitionTest {
     }
 
     @Test
+    void pollinationCanBeRedoneWhileBatchIsPollinated() {
+        batch.applyStatus(BatchStatus.POLLINATED);
+        CreateEventRequest pollReq = new CreateEventRequest();
+        pollReq.setEventType(EventType.POLLINATION);
+        pollReq.setData(Map.of("pollinationDate", "2026-01-20T08:00", "method", "manual", "flowerCount", 300));
+
+        BaseResponse<EventResponse> res = eventFacade.createEvent(100L, pollReq);
+
+        assertEquals(EventType.POLLINATION.name(), res.getData().getEventType());
+        assertEquals(BatchStatus.POLLINATED, batch.getStatus());
+    }
+
+    @Test
     void completingTaskAdvancesBatchStage() {
         CompleteTaskRequest req = new CompleteTaskRequest();
         req.setOccurredAt(java.time.Instant.now().minusSeconds(60).toString());
@@ -211,7 +227,7 @@ class BatchStatusTransitionTest {
     }
 
     @Test
-    void approvingEventDoesNotAdvanceBatchStage() {
+    void approvingEventCreatesTaskAndAdvancesBatchStage() {
         User farmer = User.builder().id(20L).email("farmer@ecofarm.local")
                 .roles(List.of(Role.builder().roleName(RoleEnum.FARMER).build())).build();
         unreviewedEvent = CultivationEvent.builder()
@@ -228,6 +244,11 @@ class BatchStatusTransitionTest {
         eventFacade.approve(300L);
 
         assertEquals(EventReviewStatus.APPROVED, unreviewedEvent.getReviewStatus());
-        assertEquals(BatchStatus.DRAFT, batch.getStatus());
+        assertEquals(BatchStatus.SEEDED, batch.getStatus());
+        assertEquals(1, savedTasks.size());
+        BatchTask completed = savedTasks.get(0);
+        assertEquals(TaskStatus.COMPLETED, completed.getStatus());
+        assertEquals(EventType.SOWING, completed.getTaskType());
+        assertEquals(farmer, completed.getWorker());
     }
 }

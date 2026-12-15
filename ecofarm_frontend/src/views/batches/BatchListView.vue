@@ -481,7 +481,7 @@ onMounted(reload)
     </PageHeader>
 
     <EfFocusStrip
-      lead-label="Lô dưa (toàn hệ thống)"
+      lead-label="Lô dưa"
       :lead-value="systemTotal"
       :tone="focus.open > 0 ? 'agri' : 'tech'"
       :items="[

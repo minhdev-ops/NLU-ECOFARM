@@ -229,10 +229,11 @@ public class EventFacadeImpl implements EventFacade {
             event.setReviewedBy(userService.findById(principal.getId()).orElse(null));
             event.setReviewedAt(now);
             cultivationEventService.save(event);
-            advanceBatchStage(type, batch, occurredAt);
-            if (type == EventType.POLLINATION) {
-                recalculateExpectedHarvestDate(batch, occurredAt);
-            }
+        }
+
+        advanceBatchStage(type, batch, occurredAt);
+        if (type == EventType.POLLINATION) {
+            recalculateExpectedHarvestDate(batch, occurredAt);
         }
 
         return BaseResponse.build(toResponse(event));
@@ -328,6 +329,17 @@ public class EventFacadeImpl implements EventFacade {
 
         String targetHash = CanonicalJsonUtil.hashJson(event.getEventData());
         createMetaEvent(batch, EventType.EVENT_APPROVED, targetHash, principal.getId(), now, OutboxTarget.PRIVATE);
+
+        boolean linkedTask = batchTaskService.existsByCompletionEventId(event.getId());
+        autoCompleteTaskForEvent(event, principal, batch, now);
+        if (!linkedTask) {
+            Object occurredAtRaw = parsePayload(event.getEventData()).get("occurredAt");
+            long occurredAt = occurredAtRaw instanceof Number n ? n.longValue() : event.getRecordedAt();
+            advanceBatchStage(event.getEventType(), batch, occurredAt);
+            if (event.getEventType() == EventType.POLLINATION) {
+                recalculateExpectedHarvestDate(batch, occurredAt);
+            }
+        }
 
         return BaseResponse.build(toResponse(event));
     }
@@ -498,8 +510,6 @@ public class EventFacadeImpl implements EventFacade {
             throw new UnprocessableEntityException(ErrorCode.EVENT_SCHEMA_INVALID, errors);
         }
 
-        validateOrdering(original.getEventType(), request.getData(), batch, occurredAt);
-
         CultivationEvent newEvent = record(EventRecordCommand.builder()
                 .batchId(batch.getId())
                 .eventType(original.getEventType())
@@ -522,6 +532,8 @@ public class EventFacadeImpl implements EventFacade {
 
         superseded.setStatus(EventChainStatus.SUPERSEDED);
         cultivationEventService.save(superseded);
+
+        autoCompleteTaskForEvent(newEvent, principal, batch, now);
 
         if (batchTaskService != null) {
             batchTaskService.findByCompletionEventId(superseded.getId()).ifPresent(task -> {
@@ -694,6 +706,40 @@ public class EventFacadeImpl implements EventFacade {
                 .build();
         outboxEventService.persist(outbox);
         return meta;
+    }
+
+    private void autoCompleteTaskForEvent(CultivationEvent event, UserSecurityDetailsPrincipal principal, Batch batch, long now) {
+        User farmer = event.getRecordedBy();
+        if (farmer == null || farmer.getRoles() == null || farmer.getRoles().isEmpty()) {
+            return;
+        }
+        boolean isStaff = farmer.getRoles().stream().anyMatch(r ->
+                r.getRoleName() == RoleEnum.ENGINEER || r.getRoleName() == RoleEnum.ADMIN);
+        if (isStaff) {
+            return;
+        }
+
+        BatchTask task = batchTaskService.findByBatchAndStatus(batch.getId(), TaskStatus.ASSIGNED).stream()
+                .filter(t -> t.getTaskType() == event.getEventType())
+                .findFirst().orElse(null);
+        if (task == null) {
+            String targetHash = CanonicalJsonUtil.hashJson(event.getEventData());
+            CultivationEvent assignedEvent = createMetaEvent(batch, EventType.TASK_ASSIGNED, targetHash,
+                    principal.getId(), now, OutboxTarget.PRIVATE);
+            task = BatchTask.builder()
+                    .batch(batch)
+                    .taskType(event.getEventType())
+                    .worker(farmer)
+                    .assignedBy(userService.findById(principal.getId()).orElse(null))
+                    .assignedAt(now)
+                    .event(assignedEvent)
+                    .description(event.getNotes())
+                    .build();
+        }
+        task.setStatus(TaskStatus.COMPLETED);
+        task.setCompletedAt(now);
+        task.setCompletionEvent(event);
+        batchTaskService.save(task);
     }
 
     private String buildOutboxPayload(String batchIdHash, Long eventId, String eventHash, String prevHash,

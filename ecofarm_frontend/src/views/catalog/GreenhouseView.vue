@@ -247,9 +247,6 @@ const modalError = computed(() => formError.value || saveError.value)
     <EfFocusStrip
       lead-label="Nhà màng"
       :lead-value="greenhouseTotal ?? focus.total"
-      :lead-hint="typeof greenhouseTotal === 'number'
-        ? `Trong trang này: ${focus.active}/${focus.total} đang canh tác.`
-        : `${focus.active}/${focus.total} nhà màng đã tải đang canh tác.`"
       :tone="focus.active === 0 ? 'danger' : 'agri'"
       :items="[
         { label: 'Bảo trì', value: focus.maintenance, tone: 'warn' },

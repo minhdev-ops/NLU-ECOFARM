@@ -66,7 +66,38 @@ const missingLabels = computed(() =>
     })
     .map((f) => f.label),
 )
-const canSave = computed(() => !!form.eventType && !locked.value && !mutation.isPending.value)
+const numericError = (value: unknown) => {
+  if (value === '' || value === undefined || value === null) return ''
+  const n = Number(value)
+  if (!Number.isFinite(n)) return 'Giá trị phải là số hợp lệ.'
+  return n < 0 ? 'Không được nhập số âm.' : ''
+}
+const numericErrors = computed(() => {
+  const errors: Record<string, string> = {}
+  for (const f of fields.value) {
+    if (f.type !== 'number') continue
+    const msg = numericError(data.value[f.key])
+    if (msg) errors[f.key] = msg
+  }
+  return errors
+})
+const invalidLabels = computed(() =>
+  fields.value.filter((f) => numericErrors.value[f.key]).map((f) => f.label),
+)
+const occurredAtValid = computed(() => {
+  if (!form.occurredAt) return false
+  return !Number.isNaN(new Date(form.occurredAt).getTime())
+})
+const canSave = computed(
+  () =>
+    !!form.eventType &&
+    !locked.value &&
+    !mutation.isPending.value &&
+    !isUploading.value &&
+    missingLabels.value.length === 0 &&
+    invalidLabels.value.length === 0 &&
+    occurredAtValid.value,
+)
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const toLocalInput = (d: Date) =>
@@ -76,8 +107,12 @@ const chipIcon = (type: string) => EVENT_TYPE_ICONS[type] ?? 'seedling'
 const chipLabel = (type: string) => EVENT_TYPE_LABELS[type as EventType] ?? type
 
 const FREQUENT_EVENT_TYPES: EventType[] = ['IRRIGATE', 'FERTILIZE_IRRIGATE', 'PRUNE_SHOOTS', 'NOTE']
-const frequentTypes = computed(() => LOG_EVENT_TYPES.filter((t) => FREQUENT_EVENT_TYPES.includes(t)))
-const cultivationTypes = computed(() => LOG_EVENT_TYPES.filter((t) => !FREQUENT_EVENT_TYPES.includes(t)))
+const frequentTypes = computed(() =>
+  LOG_EVENT_TYPES.filter((t) => FREQUENT_EVENT_TYPES.includes(t) && isTypeAllowed(t)),
+)
+const cultivationTypes = computed(() =>
+  LOG_EVENT_TYPES.filter((t) => !FREQUENT_EVENT_TYPES.includes(t) && isTypeAllowed(t)),
+)
 
 const detailTarget = computed(() =>
   isFarmerOnly.value
@@ -303,7 +338,6 @@ onMounted(() => {
                   Loại công việc
                   <SoftBadge variant="warning" label="Bắt buộc" :dot="false" class="ms-1" />
                 </h2>
-                <p class="ef-panel__sub">Chọn việc vừa làm — biểu mẫu bên dưới mở theo đúng loại việc.</p>
               </div>
             </div>
             <div class="ef-panel__body">
@@ -345,9 +379,6 @@ onMounted(() => {
                   </button>
                 </div>
               </div>
-              <p class="ef-help mt-2 mb-0">
-                Các công việc được mở theo đúng giai đoạn hiện tại ({{ statusMeta?.label ?? batch.status }}).
-              </p>
             </div>
           </section>
 
@@ -369,7 +400,6 @@ onMounted(() => {
                   <span class="ef-stepnum">2</span>
                   Thời điểm &amp; chi tiết
                 </h2>
-                <p class="ef-panel__sub">Số liệu của lần ghi này, kèm ảnh thực địa nếu có.</p>
               </div>
             </div>
             <div class="ef-panel__body">
@@ -414,6 +444,8 @@ onMounted(() => {
                       step="any"
                       min="0"
                       class="text-center"
+                      :class="{ 'is-invalid': numericErrors[f.key] }"
+                      :aria-invalid="numericErrors[f.key] ? 'true' : undefined"
                       @update:model-value="(v) => setFieldValue(f.key, v)"
                     />
                     <BButton variant="secondary" class="flex-shrink-0" @click="adjustFlowerCount(50)">+</BButton>
@@ -431,9 +463,15 @@ onMounted(() => {
                     :id="`event-field-${f.key}`"
                     :model-value="data[f.key]"
                     :type="f.type"
+                    :min="f.type === 'number' ? '0' : undefined"
                     :step="f.type === 'number' ? 'any' : undefined"
+                    :class="{ 'is-invalid': numericErrors[f.key] }"
+                    :aria-invalid="numericErrors[f.key] ? 'true' : undefined"
                     @update:model-value="(v) => setFieldValue(f.key, v)"
                   />
+                  <div v-if="numericErrors[f.key]" class="invalid-feedback d-block">
+                    {{ numericErrors[f.key] }}
+                  </div>
                 </div>
 
                 <div class="col-12">
@@ -532,8 +570,12 @@ onMounted(() => {
             <div class="ef-logform__meta">
               <p class="ef-logform__hint" :class="{ 'is-blocked': !canSave }">
                 <template v-if="!form.eventType">Chọn loại công việc ở bước 1 để lưu.</template>
-                <template v-else-if="missingLabels.length">
-                  Còn thiếu: {{ missingLabels.join(', ') }}.
+                <template v-else-if="missingLabels.length || invalidLabels.length || !occurredAtValid">
+                  <span v-if="missingLabels.length">Còn thiếu: {{ missingLabels.join(', ') }}.</span>
+                  <span v-if="invalidLabels.length">
+                    Giá trị không hợp lệ: {{ invalidLabels.join(', ') }}.
+                  </span>
+                  <span v-if="!occurredAtValid">Thời điểm ghi nhận không hợp lệ.</span>
                 </template>
                 <template v-else>Đủ thông tin, bấm lưu để ghi vào nhật ký lô.</template>
               </p>
