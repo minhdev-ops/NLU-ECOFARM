@@ -9,8 +9,14 @@ import type {
 } from '@/api/types/batch'
 import { STATUS_META } from '@/api/types/batch'
 import { EVENT_TYPE_LABELS } from '@/api/types/event'
+import { useUserStore } from '@/stores'
+import { useLogoutMutation } from '@/composables/useAuth'
+import { hasSessionHint } from '@/utils/session'
 
 const route = useRoute()
+const userStore = useUserStore()
+const { mutate: logout, isPending: isLoggingOut } = useLogoutMutation()
+const isLoggedIn = computed(() => Boolean(userStore.user) || hasSessionHint())
 
 const isBlockchainOpen = ref(true)
 const inputCode = ref('')
@@ -359,6 +365,15 @@ watch(
             </svg>
             Minh bạch chuỗi
           </span>
+          <button
+            v-if="isLoggedIn"
+            type="button"
+            class="trace-logout-btn"
+            :disabled="isLoggingOut"
+            @click="logout()"
+          >
+            {{ isLoggingOut ? 'Đang thoát...' : 'Đăng xuất' }}
+          </button>
         </div>
       </header>
 
@@ -698,7 +713,25 @@ watch(
 .brand-actions {
   display: flex;
   align-items: center;
+  gap: 8px;
   flex: 0 0 auto;
+}
+
+.trace-logout-btn {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-700);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.trace-logout-btn:hover:not(:disabled) {
+  border-color: var(--danger);
+  color: var(--danger);
 }
 
 .pass-status-pill {

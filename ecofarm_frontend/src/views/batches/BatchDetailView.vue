@@ -74,8 +74,7 @@ const canViewQc = computed(
   () =>
     isAdmin.value ||
     isEngineer.value ||
-    roles.value.includes('QUALITY_CONTROL') ||
-    roles.value.includes('USER'),
+    roles.value.includes('QUALITY_CONTROL'),
 )
 const canViewHistory = computed(
   () =>
