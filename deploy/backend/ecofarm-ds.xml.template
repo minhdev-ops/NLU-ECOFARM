@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Template cho datasource; entrypoint.sh render ${ECOFARM_DB_*} bằng envsubst luc container start -->
+<datasources xmlns="http://www.jboss.org/ironjacamar/schema">
+    <datasource jndi-name="java:jboss/datasources/EcofarmDS"
+                pool-name="EcofarmDS"
+                enabled="true"
+                use-java-context="true">
+        <connection-url>jdbc:postgresql://${ECOFARM_DB_HOST}:${ECOFARM_DB_PORT}/${ECOFARM_DB_NAME}</connection-url>
+        <!-- Driver jar duoc deploy kem trong deployments/ (postgresql-42.7.14.jar) -->
+        <driver>postgresql-42.7.14.jar</driver>
+        <pool>
+            <min-pool-size>2</min-pool-size>
+            <max-pool-size>20</max-pool-size>
+        </pool>
+        <security>
+            <user-name>${ECOFARM_DB_USER}</user-name>
+            <password>${ECOFARM_DB_PASSWORD}</password>
+        </security>
+        <validation>
+            <background-validation>true</background-validation>
+            <background-validation-millis>30000</background-validation-millis>
+            <valid-connection-checker class-name="org.jboss.jca.adapters.jdbc.extensions.postgres.PostgreSQLValidConnectionChecker"/>
+            <exception-sorter class-name="org.jboss.jca.adapters.jdbc.extensions.postgres.PostgreSQLExceptionSorter"/>
+        </validation>
+    </datasource>
+</datasources>
