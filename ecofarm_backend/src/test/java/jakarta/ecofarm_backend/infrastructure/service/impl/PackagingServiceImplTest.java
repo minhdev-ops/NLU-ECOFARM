@@ -6,22 +6,31 @@ import jakarta.ecofarm_backend.common.enums.EventReviewStatus;
 import jakarta.ecofarm_backend.common.enums.EventType;
 import jakarta.ecofarm_backend.common.enums.QrCodeStatus;
 import jakarta.ecofarm_backend.common.exception.ConflictException;
+import jakarta.ecofarm_backend.infrastructure.persistence.entity.Anchor;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Batch;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.CultivationEvent;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.MerkleSnapshot;
+import jakarta.ecofarm_backend.infrastructure.persistence.entity.OutboxEvent;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.PackageEntity;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.QrCode;
+import jakarta.ecofarm_backend.infrastructure.persistence.repository.AnchorRepository;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.BatchRepository;
+import jakarta.ecofarm_backend.infrastructure.persistence.repository.CultivationEventRepository;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.MerkleSnapshotRepository;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.PackageRepository;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.QrCodeRepository;
+import jakarta.ecofarm_backend.infrastructure.persistence.repository.UserRepository;
+import jakarta.ecofarm_backend.infrastructure.service.ActivationResult;
+import jakarta.ecofarm_backend.infrastructure.service.OutboxEventService;
 import jakarta.ecofarm_backend.infrastructure.service.QrExportResult;
 import jakarta.ecofarm_backend.infrastructure.service.QrLabelExportService;
 import jakarta.ecofarm_backend.infrastructure.service.QrLabelView;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static jakarta.ecofarm_backend.support.TestDoubles.inject;
@@ -189,5 +198,77 @@ class PackagingServiceImplTest {
         QrLabelView preview = service.previewQrLabel(12L, 99);
         assertEquals(1, preview.serial());
         assertEquals(storedCodes.get(0).getQrCode(), preview.qrCode());
+    }
+
+    @Test
+    void activationPreconditionsAllowAnchorFailedBatch() {
+        Batch batch = Batch.builder().status(BatchStatus.ANCHOR_FAILED).actualHarvestDate(System.currentTimeMillis()).build();
+        List<CultivationEvent> events = List.of(
+                event(EventType.HARVEST, EventReviewStatus.APPROVED, EventChainStatus.CONFIRMED));
+        List<?> missing = invokePrivate(service, "validateActivationPreconditions", batch, events);
+        assertTrue(missing.isEmpty());
+    }
+
+    @Test
+    void activateBatchExcludesSupersededEventsFromMerkleTree() {
+        Batch batch = Batch.builder().id(20L).batchCode("DL-GH1-141226").status(BatchStatus.HARVESTED)
+                .actualHarvestDate(System.currentTimeMillis()).build();
+        String zero = "0x" + "0".repeat(64);
+        CultivationEvent sowing = CultivationEvent.builder().id(1L).seq(1).eventType(EventType.SOWING)
+                .reviewStatus(EventReviewStatus.APPROVED).status(EventChainStatus.CONFIRMED)
+                .eventData("{\"step\":1}").prevHash(zero).build();
+        CultivationEvent qcOld = CultivationEvent.builder().id(2L).seq(2).eventType(EventType.QC)
+                .reviewStatus(EventReviewStatus.APPROVED).status(EventChainStatus.SUPERSEDED)
+                .eventData("{\"step\":2}").prevHash(zero).build();
+        CultivationEvent harvest = CultivationEvent.builder().id(3L).seq(3).eventType(EventType.HARVEST)
+                .reviewStatus(EventReviewStatus.APPROVED).status(EventChainStatus.CONFIRMED)
+                .eventData("{\"step\":3}").prevHash(zero).build();
+        List<CultivationEvent> allEvents = List.of(sowing, qcOld, harvest);
+
+        List<OutboxEvent> outboxes = new ArrayList<>();
+        inject(service, "batchRepository", proxy(BatchRepository.class, (p, m, a) -> switch (m.getName()) {
+            case "findById" -> batch;
+            case "save" -> a[0];
+            default -> null;
+        }));
+        inject(service, "cultivationEventRepository", proxy(CultivationEventRepository.class, (p, m, a) -> switch (m.getName()) {
+            case "findByBatchIdOrderBySeqAsc" -> allEvents;
+            case "save" -> a[0];
+            default -> null;
+        }));
+        inject(service, "packageRepository", new PackageRepository() {
+            @Override public void persist(PackageEntity p) { inject(p, "id", 71L); }
+        });
+        inject(service, "userRepository", proxy(UserRepository.class, (p, m, a) -> Optional.empty()));
+        inject(service, "merkleBatchingService", new MerkleBatchingServiceImpl());
+        inject(service, "snapshotRepository", proxy(MerkleSnapshotRepository.class, (p, m, a) -> {
+            if ("persist".equals(m.getName())) { inject(a[0], "id", 81L); }
+            return null;
+        }));
+        inject(service, "anchorRepository", proxy(AnchorRepository.class, (p, m, a) -> null));
+        inject(service, "outboxEventService", proxy(OutboxEventService.class, (p, m, a) -> switch (m.getName()) {
+            case "findNextSeqByBatchIdHash" -> 4;
+            case "persist" -> {
+                OutboxEvent oe = (OutboxEvent) a[0];
+                inject(oe, "id", 91L);
+                outboxes.add(oe);
+                yield null;
+            }
+            default -> null;
+        }));
+        inject(service, "blockchainConfig", new jakarta.ecofarm_backend.config.BlockchainConfig());
+
+        ActivationResult result = service.activateBatch(20L, 10, BigDecimal.TEN, "ok", null, 1L, false);
+
+        assertEquals(2, result.eventCount(), "SUPERSEDED QC event must be excluded from Merkle snapshot");
+        assertNotNull(sowing.getMerkleProof());
+        assertNull(qcOld.getMerkleProof());
+        assertNotNull(harvest.getMerkleProof());
+
+        String expectedRoot = new MerkleTreeServiceImpl()
+                .buildTree(batch.getBatchCode(), List.of(sowing, harvest)).merkleRoot();
+        assertEquals(expectedRoot, result.rootHash());
+        assertEquals(1, outboxes.size());
+        assertFalse(outboxes.get(0).getPayload().contains("\"prevHash\":\"" + zero + "\""));
     }
 }

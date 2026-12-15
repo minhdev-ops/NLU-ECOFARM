@@ -1,5 +1,6 @@
 package jakarta.ecofarm_backend.infrastructure.service.impl;
 
+import jakarta.ecofarm_backend.infrastructure.security.UserSecurityDetailsPrincipal;
 import jakarta.ecofarm_backend.infrastructure.service.JwtService;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
@@ -14,8 +15,13 @@ import javax.crypto.SecretKey;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Collections;
 import java.util.Date;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -25,6 +31,9 @@ public class JwtServiceImpl implements JwtService {
 
     private static final Logger LOG = Logger.getLogger(JwtServiceImpl.class.getName());
     private static final String CLAIM_TYPE = "type";
+    public static final String CLAIM_ID = "id";
+    public static final String CLAIM_EMAIL = "email";
+    public static final String CLAIM_ROLES = "roles";
     public static final String TYPE_ACCESS = "access";
     public static final String TYPE_REFRESH = "refresh";
     public static final String TYPE_ACCOUNT_ACTIVATION_TOKEN ="account-activation";
@@ -91,6 +100,24 @@ public class JwtServiceImpl implements JwtService {
     }
 
     @Override
+    public String generateAccessToken(Long id, String email, List<String> roles) {
+        Date now = new Date();
+        List<String> safeRoles = roles == null ? Collections.emptyList() : List.copyOf(roles);
+        return Jwts.builder()
+                .id(UUID.randomUUID().toString())
+                .subject(email)
+                .issuer(issuer)
+                .claim(CLAIM_TYPE, TYPE_ACCESS)
+                .claim(CLAIM_ID, id)
+                .claim(CLAIM_EMAIL, email)
+                .claim(CLAIM_ROLES, safeRoles)
+                .issuedAt(now)
+                .expiration(new Date(now.getTime() + Duration.ofMinutes(accessMinutes).toMillis()))
+                .signWith(key)
+                .compact();
+    }
+
+    @Override
     public String generateRefreshToken(String email) {
         return buildToken(email, TYPE_REFRESH, Duration.ofDays(refreshDays));
     }
@@ -108,7 +135,62 @@ public class JwtServiceImpl implements JwtService {
 
     @Override
     public String getEmailFromJwtToken(String token) {
-        return parseClaims(token).getSubject();
+        Claims claims = parseClaims(token);
+        String email = claims.get(CLAIM_EMAIL, String.class);
+        return email != null ? email : claims.getSubject();
+    }
+
+    @Override
+    public Long getUserIdFromJwtToken(String token) {
+        Object rawId = parseClaims(token).get(CLAIM_ID);
+        if (rawId instanceof Number number) {
+            return number.longValue();
+        }
+        return null;
+    }
+
+    @Override
+    public List<String> getRolesFromJwtToken(String token) {
+        return extractRoles(parseClaims(token));
+    }
+
+    @Override
+    public Optional<UserSecurityDetailsPrincipal> parseAccessToken(String token) {
+        if (token == null || token.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            Claims claims = parseClaims(token);
+            if (!TYPE_ACCESS.equals(claims.get(CLAIM_TYPE, String.class))) {
+                return Optional.empty();
+            }
+            Object rawId = claims.get(CLAIM_ID);
+            Long userId = rawId instanceof Number number ? number.longValue() : null;
+            String email = claims.get(CLAIM_EMAIL, String.class);
+            if (email == null || email.isBlank()) {
+                email = claims.getSubject();
+            }
+            if (userId == null || email == null || email.isBlank()) {
+                return Optional.empty();
+            }
+            Set<String> roles = new LinkedHashSet<>(extractRoles(claims));
+            return Optional.of(UserSecurityDetailsPrincipal.builder()
+                    .id(userId)
+                    .email(email)
+                    .roles(roles)
+                    .build());
+        } catch (JwtException | IllegalArgumentException e) {
+            LOG.log(Level.FINE, "JWT không hợp lệ: {0}", e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private List<String> extractRoles(Claims claims) {
+        Object rawRoles = claims.get(CLAIM_ROLES);
+        if (rawRoles instanceof List<?> list) {
+            return list.stream().map(String::valueOf).toList();
+        }
+        return Collections.emptyList();
     }
 
     @Override

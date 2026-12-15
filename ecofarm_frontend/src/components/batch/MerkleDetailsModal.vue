@@ -40,20 +40,38 @@ const snapshotLeafCount = computed(
     0,
 )
 
+const isPublicChainName = (name?: string | null) => {
+  const n = (name ?? '').toLowerCase()
+  return n.includes('polygon') || n.includes('amoy') || n === 'public'
+}
+
+const publicBundleAnchor = computed(() => {
+  const anchor = props.proofBundle?.anchor
+  return anchor && isPublicChainName(anchor.chainName) ? anchor : null
+})
+
 const publicTxHash = computed(
   () =>
     props.anchorStatus?.publicChain?.blockchainTxHash ||
     props.anchorStatus?.publicChain?.txHash ||
-    props.proofBundle?.anchor?.blockchainTxHash ||
-    props.proofBundle?.anchor?.txHash ||
+    publicBundleAnchor.value?.blockchainTxHash ||
+    publicBundleAnchor.value?.txHash ||
     '',
 )
 
 const publicExplorerUrl = computed(
   () =>
     props.anchorStatus?.publicChain?.explorerUrl ||
-    props.proofBundle?.anchor?.explorerUrl ||
+    publicBundleAnchor.value?.explorerUrl ||
     '',
+)
+
+const publicStatus = computed(
+  () => props.anchorStatus?.publicChain?.status || publicBundleAnchor.value?.status,
+)
+
+const publicBlockNumber = computed(
+  () => props.anchorStatus?.publicChain?.blockNumber || publicBundleAnchor.value?.blockNumber,
 )
 
 const emit = defineEmits<{
@@ -114,12 +132,10 @@ const copyToClipboard = (text?: string) => {
           <div class="ef-ledger__head">
             <span class="ef-ledger__title">Polygon Amoy — chuỗi công khai</span>
             <SoftBadge
-              :label="
-                anchorStatusLabel(anchorStatus?.publicChain?.status || proofBundle?.anchor?.status)
-              "
+              :label="anchorStatusLabel(publicStatus)"
               :variant="
-                anchorStatus?.publicChain?.status === 'CONFIRMED' ||
-                anchorStatus?.publicChain?.status === 'SUCCESS'
+                publicStatus === 'CONFIRMED' ||
+                publicStatus === 'SUCCESS'
                   ? 'success'
                   : 'warning'
               "
@@ -145,8 +161,8 @@ const copyToClipboard = (text?: string) => {
             <span>Khối xác thực</span>
             <span>
               {{
-                anchorStatus?.publicChain?.blockNumber || proofBundle?.anchor?.blockNumber
-                  ? '#' + (anchorStatus?.publicChain?.blockNumber || proofBundle?.anchor?.blockNumber)
+                publicBlockNumber
+                  ? '#' + publicBlockNumber
                   : '—'
               }}
             </span>

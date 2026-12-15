@@ -3,14 +3,12 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { batchService } from '@/api/services/batch.service'
 import type {
-  EventLedgerEntry,
-  OnChainLedgerData,
   PublicTrace,
   TimelineEvent,
-  TraceLedgerResponse,
   VerifyResult,
 } from '@/api/types/batch'
 import { STATUS_META } from '@/api/types/batch'
+import { EVENT_TYPE_LABELS } from '@/api/types/event'
 
 const route = useRoute()
 
@@ -31,57 +29,9 @@ const batchStatusLabel = computed(() => {
   return (STATUS_META as Record<string, { label: string } | undefined>)[status]?.label ?? status
 })
 const verifyData = ref<VerifyResult | null>(null)
-const ledgerData = ref<TraceLedgerResponse | null>(null)
-const ledgerLoading = ref(false)
-const inspectedTx = ref<OnChainLedgerData | null>(null)
-const txLoading = ref(false)
-const showTxModal = ref(false)
-const showRawHex = ref(false)
 const isLoading = ref(false)
 const errorMessage = ref('')
 const showCertModal = ref(false)
-
-const fetchLedger = async (code: string) => {
-  ledgerLoading.value = true
-  try {
-    const res = await batchService.getTraceLedger(code)
-    ledgerData.value = res.data
-  } catch {
-    ledgerData.value = null
-  } finally {
-    ledgerLoading.value = false
-  }
-}
-
-const openTxInspector = async (txHash?: string | null, chain: 'besu' | 'polygon' = 'besu') => {
-  if (!txHash) return
-  showRawHex.value = false
-  showTxModal.value = true
-  txLoading.value = true
-  try {
-    const res = await batchService.getLedgerTransaction(txHash, chain)
-    inspectedTx.value = res.data
-  } catch {
-    inspectedTx.value = {
-      chain: chain === 'polygon' ? 'POLYGON_AMOY' : 'BESU_PRIVATE',
-      chainDisplayName: chain === 'polygon' ? 'Polygon Amoy' : 'Besu Private',
-      txHash,
-      status: 'UNAVAILABLE',
-      blockNumber: null,
-      confirmations: null,
-      gasUsed: null,
-      from: null,
-      to: null,
-      explorerUrl: null,
-      rawInputHex: null,
-      decodedPayload: null,
-      extractedRoot: null,
-      error: 'Không kết nối được nút sổ cái để đọc giao dịch.',
-    }
-  } finally {
-    txLoading.value = false
-  }
-}
 
 const fetchTrace = async (codeToFetch: string) => {
   const code = codeToFetch.trim()
@@ -89,7 +39,6 @@ const fetchTrace = async (codeToFetch: string) => {
 
   isLoading.value = true
   errorMessage.value = ''
-  ledgerData.value = null
 
   try {
     const res = await batchService.getPublicTrace(code)
@@ -98,7 +47,6 @@ const fetchTrace = async (codeToFetch: string) => {
 
     const [verifyRes] = await Promise.allSettled([
       batchService.verifyTrace(code),
-      fetchLedger(code),
     ])
     verifyData.value = verifyRes.status === 'fulfilled' ? verifyRes.value.data : null
   } catch (err: any) {
@@ -206,107 +154,74 @@ const displayCertValidYear = computed(() => {
   return formatCertYear(cert?.expiryDate ?? cert?.validTo)
 })
 
-const getStepTitle = (eventType?: string, seq?: number) => {
-  const t = eventType?.toUpperCase() || ''
-  if (t.includes('GIEO') || t.includes('SOW')) return `Bước ${seq || 1}: Xuống giống hạt & Ươm mầm`
-  if (t.includes('ISOLAT') || t.includes('CACH_LY')) return `Bước ${seq || 3}: Ngừng bón phân cách ly (PHI)`
-  if (t.includes('POLLINATION') || t.includes('POLLIN')) return `Bước ${seq || 2}: Thụ phấn & Tuyển trái`
-  if (t.includes('PRUNE')) return `Bước ${seq || 2}: Bấm ngọn & Tỉa chồi`
-  if (t.includes('IRRIGAT') && !t.includes('FERTIL')) return `Bước ${seq || 3}: Tưới nước nhỏ giọt`
-  if (t.includes('CHAM_SOC') || t.includes('FERTIL') || t.includes('CARE')) return `Bước ${seq || 3}: Bón phân & Chăm sóc dinh dưỡng`
-  if (t.includes('BRIX')) return `Bước ${seq || 4}: Đo độ ngọt Brix`
-  if (t.includes('KIEM_DINH') || t.includes('QC')) return `Bước ${seq || 4}: Kiểm định chất lượng QC`
-  if (t.includes('HARVEST')) return `Bước ${seq || 5}: Thu hoạch quả`
-  if (t.includes('DONG_GOI') || t.includes('PACK')) return `Bước ${seq || 5}: Đóng gói & Kích hoạt tem`
-  if (t.includes('NOTE')) return `Bước ${seq || 1}: Ghi chú canh tác`
-  return `Bước ${seq || 1}: ${eventType || 'Ghi nhận canh tác'}`
+const STEP_LABELS: Record<string, string> = {
+  SOWING: 'Xuống giống & Ươm mầm',
+  GROWTH_MILESTONE: 'Kiểm tra giai đoạn ra lá',
+  VINE_TRAINING: 'Quấn dây leo',
+  TOPPING_PRUNING: 'Bấm ngọn & Tỉa cành',
+  FLOWER_SELECTION: 'Tuyển bông',
+  POLLINATION: 'Thụ phấn',
+  FRUIT_SELECTION: 'Tuyển trái',
+  FRUIT_GROWTH_CHECK: 'Kiểm tra sinh trưởng trái',
+  NETTING: 'Lên lưới tạo vân',
+  SWEETENING_START: 'Bắt đầu tạo ngọt',
+  IRRIGATE: 'Tưới nước nhỏ giọt',
+  FERTILIZE_IRRIGATE: 'Bón phân & Chăm sóc dinh dưỡng',
+  SPRAY_PESTICIDE: 'Phun thuốc bảo vệ thực vật',
+  PRUNE_SHOOTS: 'Tỉa chồi',
+  POLLINATION_ISOLATION: 'Ngừng bón phân cách ly (PHI)',
+  BRIX_MEASUREMENT: 'Đo độ ngọt Brix',
+  START_SAMPLE_TESTING: 'Lấy mẫu kiểm định chất lượng',
+  QC: 'Kiểm định chất lượng QC',
+  HARVEST: 'Thu hoạch',
+  NOTE: 'Ghi chú canh tác',
 }
 
-const formatEventSummary = (ev: TimelineEvent): string => {
-  const parts: string[] = []
-  if (ev.actorName) parts.push(`Thực hiện: ${ev.actorName}`)
+const IGNORED_SYSTEM_EVENTS = new Set([
+  'EVENT_APPROVED',
+  'EVENT_REJECTED',
+  'TASK_ASSIGNED',
+])
+
+const getStepTitle = (eventType?: string) => {
+  if (!eventType) return 'Ghi nhận canh tác'
+  const key = eventType.toUpperCase()
+  return (
+    STEP_LABELS[key] ||
+    (EVENT_TYPE_LABELS as Record<string, string | undefined>)[key] ||
+    eventType
+  )
+}
+
+const resolveEventDate = (ev: TimelineEvent): string => {
   if (ev.eventData) {
     try {
-      const parsed = JSON.parse(ev.eventData) as { data?: Record<string, unknown> }
-      const d = parsed?.data
-      if (d && typeof d === 'object') {
-        const kv: string[] = []
-        for (const [k, v] of Object.entries(d)) {
-          if (v === null || v === undefined || v === '') continue
-          if (typeof v === 'object') continue
-          kv.push(`${k}: ${String(v)}`)
-          if (kv.length >= 4) break
-        }
-        if (kv.length) parts.push(kv.join(' · '))
+      const parsed = JSON.parse(ev.eventData) as { occurredAt?: unknown }
+      const rawOccurredAt = parsed?.occurredAt
+      if (
+        (typeof rawOccurredAt === 'number' || typeof rawOccurredAt === 'string') &&
+        rawOccurredAt !== ''
+      ) {
+        const formatted = formatDate(rawOccurredAt)
+        if (formatted !== '—') return formatted
       }
     } catch {
-      // bỏ qua JSON thô
+      // fallback to recordedAt
     }
   }
-  if (ev.notes) parts.push(`Ghi chú: ${ev.notes}`)
-  return parts.join(' | ')
+  return formatDate(ev.recordedAt)
 }
-
-const eventLedgerBySeq = computed(() => {
-  const map = new Map<number, EventLedgerEntry>()
-  for (const item of ledgerData.value?.eventLedgers ?? []) {
-    if (item.seq != null) {
-      map.set(item.seq, item)
-    }
-  }
-  return map
-})
 
 const growthSteps = computed(() => {
   const events = (traceData.value?.timeline || []).filter(
-    (ev) => ev.eventType !== 'EVENT_APPROVED' && ev.eventType !== 'EVENT_REJECTED',
+    (ev) => !IGNORED_SYSTEM_EVENTS.has((ev.eventType || '').toUpperCase()),
   )
-  return events.map((ev: TimelineEvent, idx: number) => {
-    const seq = ev.seq ?? idx + 1
-    const type = ev.eventType || ''
-    const ledgerEntry = ev.seq != null ? eventLedgerBySeq.value.get(ev.seq) : undefined
-    return {
-      step: seq,
-      title: getStepTitle(type, seq),
-      date: formatDate(ev.recordedAt),
-      status: ev.status ? `Trạng thái: ${ev.status}` : '',
-      summary: formatEventSummary(ev),
-      eventHash: ev.eventHash || null,
-      prevHash: ev.prevHash || null,
-      proofDepth: ev.merkleProof?.length ?? 0,
-      besuTxHash: ev.besuTxHash || ledgerEntry?.txHash || null,
-      besuBlockNumber: ev.besuBlockNumber || ledgerEntry?.onChain?.blockNumber || null,
-      onChainDecoded: ledgerEntry?.onChain?.decodedPayload || null,
-    }
-  })
-})
-
-const formatJsonPretty = (raw?: string | null) => {
-  if (!raw) return '—'
-  try {
-    return JSON.stringify(JSON.parse(raw), null, 2)
-  } catch {
-    return raw
-  }
-}
-
-const displayMerkleRoot = computed(() => {
-  return (
-    verifyData.value?.computedRoot ||
-    verifyData.value?.storedRoot ||
-    traceData.value?.blockchain?.rootHash ||
-    traceData.value?.blockchain?.merkleRoot ||
-    '—'
-  )
-})
-
-const displayOnChainRoot = computed(() => {
-  return (
-    verifyData.value?.onChainRoot ||
-    traceData.value?.blockchain?.rootHash ||
-    traceData.value?.blockchain?.merkleRoot ||
-    '—'
-  )
+  return events.map((ev: TimelineEvent, idx: number) => ({
+    id: ev.seq ?? idx + 1,
+    step: idx + 1,
+    title: getStepTitle(ev.eventType),
+    date: resolveEventDate(ev),
+  }))
 })
 
 const displayBlockNumber = computed(() => {
@@ -321,6 +236,7 @@ const displayAnchoredTime = computed(() => {
 
 const fullTxHash = computed(
   () =>
+    traceData.value?.blockchain?.publicTxHash ||
     verifyData.value?.blockchainTxHash ||
     verifyData.value?.txHash ||
     traceData.value?.blockchain?.blockchainTxHash ||
@@ -340,13 +256,23 @@ const displayTxHash = computed(() => {
 })
 
 const displayExplorerUrl = computed(() => {
+  const explicitPublic = traceData.value?.blockchain?.publicExplorerUrl
+  if (explicitPublic && /^https?:\/\//i.test(explicitPublic)) {
+    return explicitPublic
+  }
   const explicit = verifyData.value?.explorerUrl || traceData.value?.blockchain?.explorerUrl
   if (explicit && /^https?:\/\//i.test(explicit)) {
     return explicit
   }
   const chainName = (verifyData.value?.chainName || traceData.value?.blockchain?.chainName || '').toLowerCase()
   const tx = fullTxHash.value
-  if (tx && tx !== '—' && (chainName.includes('polygon') || chainName.includes('amoy'))) {
+  if (
+    tx &&
+    tx !== '—' &&
+    (Boolean(traceData.value?.blockchain?.publicTxHash) ||
+      chainName.includes('polygon') ||
+      chainName.includes('amoy'))
+  ) {
     return `https://amoy.polygonscan.com/tx/${tx}`
   }
   return ''
@@ -541,33 +467,13 @@ watch(
           </div>
 
           <div v-if="growthSteps.length > 0" class="steps-timeline">
-            <div v-for="st in growthSteps" :key="st.step" class="timeline-step-item">
+            <div v-for="st in growthSteps" :key="st.id" class="timeline-step-item">
               <div class="step-meta-head">
                 <div class="step-title-left">
                   <span class="step-badge-num">{{ st.step }}</span>
                   <span class="step-name">{{ st.title }}</span>
                 </div>
                 <span class="step-date">{{ st.date }}</span>
-              </div>
-              <p v-if="st.summary" class="step-description">{{ st.summary }}</p>
-              <p v-else-if="st.status" class="step-description">{{ st.status }}</p>
-              <div v-if="st.eventHash || st.besuTxHash" class="step-chain-meta">
-                <span v-if="st.eventHash" class="step-hash-chip" :title="st.eventHash">
-                  Hash: {{ st.eventHash.slice(0, 10) }}…{{ st.eventHash.slice(-6) }}
-                </span>
-                <span v-if="st.proofDepth > 0" class="step-proof-chip">
-                  Merkle Proof: {{ st.proofDepth }} nhánh
-                </span>
-                <button
-                  v-if="st.besuTxHash"
-                  type="button"
-                  class="step-ledger-btn"
-                  :title="st.besuTxHash"
-                  @click="openTxInspector(st.besuTxHash, 'besu')"
-                >
-                  Sổ cái Besu · {{ st.besuTxHash.slice(0, 8) }}…{{ st.besuTxHash.slice(-4) }}
-                  <span v-if="st.besuBlockNumber"> (#{{ st.besuBlockNumber }})</span>
-                </button>
               </div>
             </div>
           </div>
@@ -609,20 +515,6 @@ watch(
               </span>
             </div>
 
-            <div class="bc-field-group">
-              <span class="bc-field-label">MERKLE ROOT TÍNH TOÁN</span>
-              <div class="bc-hash-box">
-                {{ displayMerkleRoot }}
-              </div>
-            </div>
-
-            <div class="bc-field-group">
-              <span class="bc-field-label">KHÓA NEO ON-CHAIN POLYGON ANCHOR</span>
-              <div class="bc-hash-box">
-                {{ displayOnChainRoot }}
-              </div>
-            </div>
-
             <div class="bc-meta-row">
               <div class="bc-meta-col">
                 <span class="meta-label-dim">Số khối:</span>
@@ -635,7 +527,7 @@ watch(
             </div>
 
             <div class="bc-tx-row">
-              <span class="meta-label-dim">TxHash:</span>
+              <span class="meta-label-dim">TxHash Polygon:</span>
               <div class="d-flex align-items-center flex-wrap gap-2">
                 <a
                   v-if="displayExplorerUrl"
@@ -649,68 +541,6 @@ watch(
                   <span class="tx-open-hint">Xem trên Polygonscan ↗</span>
                 </a>
                 <span v-else class="tx-link-text text-muted" :title="fullTxHash">{{ displayTxHash }}</span>
-                <button
-                  v-if="fullTxHash !== '—'"
-                  type="button"
-                  class="step-ledger-btn"
-                  @click="openTxInspector(fullTxHash, traceData?.blockchain?.publicTxHash === fullTxHash ? 'polygon' : 'besu')"
-                >
-                  Đọc giao dịch từ sổ cái
-                </button>
-              </div>
-            </div>
-
-            <div v-if="traceData?.blockchain?.privateTxHash || traceData?.blockchain?.publicTxHash" class="ledger-dual-box">
-              <div class="ledger-dual-head">
-                <span>DỮ LIỆU ĐỌC TỪ SỔ CÁI THEO TXHASH</span>
-                <button
-                  type="button"
-                  class="step-ledger-btn"
-                  :disabled="ledgerLoading || !currentCode"
-                  @click="currentCode && fetchLedger(currentCode)"
-                >
-                  {{ ledgerLoading ? 'Đang đọc...' : 'Đọc lại từ sổ cái' }}
-                </button>
-              </div>
-
-              <div v-if="ledgerData?.publicLedger || traceData?.blockchain?.publicTxHash" class="ledger-card-mini">
-                <div class="ledger-card-mini__top">
-                  <strong>Polygon Public (MerkleAnchor)</strong>
-                  <span class="step-proof-chip">{{ ledgerData?.publicLedger?.status || traceData?.blockchain?.publicStatus || 'PENDING' }}</span>
-                </div>
-                <div class="ledger-card-mini__tx">
-                  Tx: {{ ledgerData?.publicLedger?.txHash || traceData?.blockchain?.publicTxHash }}
-                  <button
-                    v-if="traceData?.blockchain?.publicTxHash"
-                    type="button"
-                    class="step-ledger-btn ms-2"
-                    @click="openTxInspector(traceData?.blockchain?.publicTxHash, 'polygon')"
-                  >
-                    Chi tiết
-                  </button>
-                </div>
-                <pre v-if="ledgerData?.publicLedger?.decodedPayload" class="ledger-payload-pre">{{ formatJsonPretty(ledgerData.publicLedger.decodedPayload) }}</pre>
-                <p v-else-if="ledgerData?.publicLedger?.error" class="ledger-error-text">{{ ledgerData.publicLedger.error }}</p>
-              </div>
-
-              <div v-if="ledgerData?.privateLedger || traceData?.blockchain?.privateTxHash" class="ledger-card-mini">
-                <div class="ledger-card-mini__top">
-                  <strong>Besu Private (EventLogAnchor)</strong>
-                  <span class="step-proof-chip">{{ ledgerData?.privateLedger?.status || traceData?.blockchain?.privateStatus || 'PENDING' }}</span>
-                </div>
-                <div class="ledger-card-mini__tx">
-                  Tx: {{ ledgerData?.privateLedger?.txHash || traceData?.blockchain?.privateTxHash }}
-                  <button
-                    v-if="traceData?.blockchain?.privateTxHash"
-                    type="button"
-                    class="step-ledger-btn ms-2"
-                    @click="openTxInspector(traceData?.blockchain?.privateTxHash, 'besu')"
-                  >
-                    Chi tiết
-                  </button>
-                </div>
-                <pre v-if="ledgerData?.privateLedger?.decodedPayload" class="ledger-payload-pre">{{ formatJsonPretty(ledgerData.privateLedger.decodedPayload) }}</pre>
-                <p v-else-if="ledgerData?.privateLedger?.error" class="ledger-error-text">{{ ledgerData.privateLedger.error }}</p>
               </div>
             </div>
           </div>
@@ -760,35 +590,6 @@ watch(
       </div>
     </div>
 
-    <div v-if="showTxModal" class="modal-overlay" @click.self="showTxModal = false">
-      <div class="modal-card modal-card--wide">
-        <div class="modal-head">
-          <h3 class="modal-title">Dữ liệu đọc từ Sổ cái On-Chain</h3>
-          <button type="button" class="btn-close-modal" @click="showTxModal = false">✕</button>
-        </div>
-        <div class="modal-body">
-          <p v-if="txLoading" class="text-muted mb-0">Đang truy vấn trực tiếp node blockchain...</p>
-          <div v-else-if="inspectedTx" class="ledger-tx-detail">
-            <p><strong>Mạng:</strong> {{ inspectedTx.chainDisplayName }} ({{ inspectedTx.status }})</p>
-            <p><strong>TxHash:</strong> <span class="mono-wrap">{{ inspectedTx.txHash }}</span></p>
-            <p v-if="inspectedTx.blockNumber != null"><strong>Block:</strong> #{{ inspectedTx.blockNumber }} ({{ inspectedTx.confirmations ?? 0 }} xác nhận)</p>
-            <p v-if="inspectedTx.to"><strong>Smart Contract:</strong> <span class="mono-wrap">{{ inspectedTx.to }}</span></p>
-            <p v-if="inspectedTx.extractedRoot"><strong>Root / Hash:</strong> <span class="mono-wrap">{{ inspectedTx.extractedRoot }}</span></p>
-            <div v-if="inspectedTx.decodedPayload" class="mt-2">
-              <strong>Payload đã giải mã từ sổ cái:</strong>
-              <pre class="ledger-payload-pre mt-1">{{ formatJsonPretty(inspectedTx.decodedPayload) }}</pre>
-            </div>
-            <p v-if="inspectedTx.error" class="ledger-error-text mt-2">{{ inspectedTx.error }}</p>
-            <div v-if="inspectedTx.rawInputHex" class="mt-2">
-              <button type="button" class="step-ledger-btn" @click="showRawHex = !showRawHex">
-                {{ showRawHex ? 'Ẩn calldata hex' : 'Xem calldata hex gốc' }}
-              </button>
-              <pre v-if="showRawHex" class="ledger-payload-pre mt-1">{{ inspectedTx.rawInputHex }}</pre>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
   </div>
 </template>
 
@@ -1328,12 +1129,6 @@ watch(
   white-space: nowrap;
 }
 
-.step-description {
-  margin: 3px 0 0 25px;
-  font-size: var(--fs-xs);
-  color: var(--ink-500);
-}
-
 .empty-timeline-hint {
   padding: 12px;
   border: 1px dashed var(--line-strong);
@@ -1436,30 +1231,6 @@ watch(
   width: 11px;
   height: 11px;
   fill: currentColor;
-}
-
-.bc-field-group {
-  margin-bottom: 10px;
-}
-
-.bc-field-label {
-  display: block;
-  margin-bottom: 3px;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  color: var(--ink-500);
-}
-
-.bc-hash-box {
-  padding: 8px 10px;
-  border-radius: var(--r-xs);
-  background: var(--surface-2);
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  line-height: 1.5;
-  color: var(--ink-700);
-  overflow-wrap: anywhere;
 }
 
 .bc-meta-row {
@@ -1710,13 +1481,6 @@ watch(
     font-size: 1.75rem;
   }
 
-  /* Chuỗi hash 66 ký tự: trên tablet trở lên đủ chỗ cho một dòng. */
-  .bc-hash-box {
-    word-break: break-all;
-    font-size: 0.8125rem;
-    line-height: 1.5;
-  }
-
   .search-box-card {
     margin-top: 16px;
     border: 1px solid var(--line);
@@ -1731,11 +1495,6 @@ watch(
 @media (min-width: 1000px) and (max-width: 1199.98px) {
   .trace-mobile-container {
     max-width: 880px;
-  }
-
-  /* Đủ chỗ cho hash 66 ký tự ở cỡ chữ dễ đọc thay vì 13px lí nhí. */
-  .bc-hash-box {
-    font-size: 0.875rem;
   }
 }
 
@@ -1821,111 +1580,5 @@ watch(
     flex-wrap: wrap;
     row-gap: 4px;
   }
-}
-
-.step-chain-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 6px 0 0 25px;
-  align-items: center;
-}
-
-.step-hash-chip,
-.step-proof-chip {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.6875rem;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: var(--surface-2);
-  color: var(--ink-600);
-  border: 1px solid var(--line);
-}
-
-.step-ledger-btn {
-  font-family: inherit;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 4px;
-  border: 1px solid #bae6fd;
-  background: #e0f2fe;
-  color: #0369a1;
-  cursor: pointer;
-}
-
-.step-ledger-btn:hover {
-  background: #bae6fd;
-}
-
-.ledger-dual-box {
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px dashed var(--line);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.ledger-dual-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 0.6875rem;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  color: var(--ink-500);
-}
-
-.ledger-card-mini {
-  padding: 8px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--line);
-  background: var(--surface-2);
-  font-size: 0.75rem;
-}
-
-.ledger-card-mini__top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 4px;
-}
-
-.ledger-card-mini__tx {
-  word-break: break-all;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.6875rem;
-  color: var(--ink-600);
-}
-
-.ledger-payload-pre {
-  margin: 6px 0 0;
-  padding: 8px;
-  border-radius: 4px;
-  background: #0f172a;
-  color: #e2e8f0;
-  font-size: 0.6875rem;
-  max-height: 180px;
-  overflow: auto;
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-
-.ledger-error-text {
-  margin: 4px 0 0;
-  color: #b45309;
-  font-size: 0.75rem;
-}
-
-.modal-card--wide {
-  max-width: 620px;
-  width: 92vw;
-}
-
-.mono-wrap {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.75rem;
-  word-break: break-all;
 }
 </style>
