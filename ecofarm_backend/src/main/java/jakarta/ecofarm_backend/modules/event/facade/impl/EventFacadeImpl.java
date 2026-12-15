@@ -331,7 +331,7 @@ public class EventFacadeImpl implements EventFacade {
         createMetaEvent(batch, EventType.EVENT_APPROVED, targetHash, principal.getId(), now, OutboxTarget.PRIVATE);
 
         boolean linkedTask = batchTaskService.existsByCompletionEventId(event.getId());
-        autoCompleteTaskForEvent(event, principal, batch, now);
+        autoCompleteTaskForEvent(event, event.getRecordedBy(), principal, batch, now);
         if (!linkedTask) {
             Object occurredAtRaw = parsePayload(event.getEventData()).get("occurredAt");
             long occurredAt = occurredAtRaw instanceof Number n ? n.longValue() : event.getRecordedAt();
@@ -533,7 +533,7 @@ public class EventFacadeImpl implements EventFacade {
         superseded.setStatus(EventChainStatus.SUPERSEDED);
         cultivationEventService.save(superseded);
 
-        autoCompleteTaskForEvent(newEvent, principal, batch, now);
+        autoCompleteTaskForEvent(newEvent, original.getRecordedBy(), principal, batch, now);
 
         if (batchTaskService != null) {
             batchTaskService.findByCompletionEventId(superseded.getId()).ifPresent(task -> {
@@ -708,8 +708,8 @@ public class EventFacadeImpl implements EventFacade {
         return meta;
     }
 
-    private void autoCompleteTaskForEvent(CultivationEvent event, UserSecurityDetailsPrincipal principal, Batch batch, long now) {
-        User farmer = event.getRecordedBy();
+    private void autoCompleteTaskForEvent(CultivationEvent event, User originalRecorder, UserSecurityDetailsPrincipal principal, Batch batch, long now) {
+        User farmer = originalRecorder != null ? originalRecorder : event.getRecordedBy();
         if (farmer == null || farmer.getRoles() == null || farmer.getRoles().isEmpty()) {
             return;
         }
@@ -883,12 +883,6 @@ public class EventFacadeImpl implements EventFacade {
                             List.of("Tuyển trái chỉ ghi nhận sau khi thụ phấn (POLLINATED)"));
                 }
             }
-            case FRUIT_GROWTH_CHECK -> {
-                if (status != BatchStatus.FRUIT_SELECTION && status != BatchStatus.FRUIT_GROWING) {
-                    throw new UnprocessableEntityException(ErrorCode.EVENT_ORDER_INVALID,
-                            List.of("Kiểm tra trái chỉ ghi nhận trong giai đoạn nuôi trái (FRUIT_SELECTION / FRUIT_GROWING)"));
-                }
-            }
             case NETTING -> {
                 if (status != BatchStatus.FRUIT_GROWING) {
                     throw new UnprocessableEntityException(ErrorCode.EVENT_ORDER_INVALID,
@@ -972,11 +966,10 @@ public class EventFacadeImpl implements EventFacade {
         } else if (type == EventType.FRUIT_SELECTION && batch.canFire(BatchEvent.SELECT_FRUIT)) {
             batch.fire(BatchEvent.SELECT_FRUIT);
             changed = true;
-        } else if (type == EventType.FRUIT_GROWTH_CHECK
-                && status == BatchStatus.FRUIT_SELECTION
-                && batch.canFire(BatchEvent.GROW_FRUIT)) {
-            batch.fire(BatchEvent.GROW_FRUIT);
-            changed = true;
+            if (batch.canFire(BatchEvent.GROW_FRUIT)) {
+                batch.fire(BatchEvent.GROW_FRUIT);
+                changed = true;
+            }
         } else if (type == EventType.NETTING && batch.canFire(BatchEvent.START_NETTING)) {
             batch.fire(BatchEvent.START_NETTING);
             changed = true;
@@ -1024,7 +1017,6 @@ public class EventFacadeImpl implements EventFacade {
             case FLOWER_SELECTION -> BatchStatus.FLOWER_SELECTION;
             case POLLINATION -> BatchStatus.POLLINATED;
             case FRUIT_SELECTION -> BatchStatus.FRUIT_SELECTION;
-            case FRUIT_GROWTH_CHECK -> BatchStatus.FRUIT_GROWING;
             case NETTING -> BatchStatus.NETTING;
             case SWEETENING_START -> BatchStatus.SWEETENING;
             case POLLINATION_ISOLATION -> BatchStatus.QUARANTINE;

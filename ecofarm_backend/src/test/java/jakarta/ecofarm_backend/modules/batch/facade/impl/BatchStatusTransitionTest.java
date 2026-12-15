@@ -146,6 +146,7 @@ class BatchStatusTransitionTest {
         });
         BatchTaskService batchTaskService = proxy(BatchTaskService.class, (p, m, a) -> switch (m.getName()) {
             case "findByCompletionEventId" -> Optional.empty();
+            case "existsByCompletionEventId" -> false;
             case "findByBatchAndStatus" -> List.of();
             case "findById" -> Optional.of(task);
             case "save" -> {
@@ -268,7 +269,7 @@ class BatchStatusTransitionTest {
     }
 
     @Test
-    void approvingEventDoesNotAdvanceBatchStage() {
+    void approvingEventCreatesTaskAndAdvancesBatchStage() {
         unreviewedEvent = CultivationEvent.builder()
                 .id(300L)
                 .batch(batch)
@@ -292,13 +293,13 @@ class BatchStatusTransitionTest {
     }
 
     @Test
-    void fruitGrowthCheckAdvancesFruitSelectionToFruitGrowingAndAllowsNettingNext() {
-        batch.applyStatus(BatchStatus.FRUIT_SELECTION);
+    void fruitSelectionAdvancesToFruitGrowingAndAllowsNettingNext() {
+        batch.applyStatus(BatchStatus.POLLINATED);
 
-        CreateEventRequest growthReq = new CreateEventRequest();
-        growthReq.setEventType(EventType.FRUIT_GROWTH_CHECK);
-        growthReq.setData(Map.of("avgDiameterCm", 12.5, "avgWeightGrams", 950, "observedAt", "2026-01-25T08:00"));
-        eventFacade.createEvent(100L, growthReq);
+        CreateEventRequest fruitReq = new CreateEventRequest();
+        fruitReq.setEventType(EventType.FRUIT_SELECTION);
+        fruitReq.setData(Map.of("selectedCount", 12, "rejectedCount", 3, "completedAt", "2026-01-25T08:00"));
+        eventFacade.createEvent(100L, fruitReq);
 
         assertEquals(BatchStatus.FRUIT_GROWING, batch.getStatus());
 
@@ -362,7 +363,6 @@ class BatchStatusTransitionTest {
 
         batch.applyStatus(BatchStatus.SAMPLE_TESTING);
         assertDoesNotThrow(() -> batchTaskFacade.createTask(100L, taskReq(30L, EventType.START_SAMPLE_TESTING)));
-        assertDoesNotThrow(() -> batchTaskFacade.createTask(100L, taskReq(30L, EventType.HARVEST)));
     }
 
     private CreateTaskRequest taskReq(Long workerId, EventType type) {

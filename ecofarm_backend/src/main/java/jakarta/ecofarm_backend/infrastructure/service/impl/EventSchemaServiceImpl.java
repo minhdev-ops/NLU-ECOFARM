@@ -29,7 +29,6 @@ public class EventSchemaServiceImpl implements EventSchemaService {
             Map.entry(EventType.TOPPING_PRUNING, List.of("nodeCount", "completedAt")),
             Map.entry(EventType.FLOWER_SELECTION, List.of("selectedCount", "rejectedCount", "completedAt")),
             Map.entry(EventType.FRUIT_SELECTION, List.of("selectedCount", "rejectedCount", "completedAt")),
-            Map.entry(EventType.FRUIT_GROWTH_CHECK, List.of("avgDiameterCm", "avgWeightGrams", "observedAt")),
             Map.entry(EventType.NETTING, List.of("nettingType", "completedAt")),
             Map.entry(EventType.SWEETENING_START, List.of("startDate", "expectedDays")),
             Map.entry(EventType.TASK_ASSIGNED, List.of("taskId", "taskType", "workerId", "assignedAt"))

@@ -56,7 +56,6 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
             EventType.FLOWER_SELECTION,
             EventType.POLLINATION,
             EventType.FRUIT_SELECTION,
-            EventType.FRUIT_GROWTH_CHECK,
             EventType.NETTING,
             EventType.SWEETENING_START,
             EventType.POLLINATION_ISOLATION,

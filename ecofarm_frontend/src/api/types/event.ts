@@ -16,7 +16,6 @@ export type EventType =
   | 'TOPPING_PRUNING'
   | 'FLOWER_SELECTION'
   | 'FRUIT_SELECTION'
-  | 'FRUIT_GROWTH_CHECK'
   | 'NETTING'
   | 'SWEETENING_START'
   | 'TASK_ASSIGNED'
@@ -130,7 +129,6 @@ export const LOG_EVENT_TYPES = [
   'FLOWER_SELECTION',
   'POLLINATION',
   'FRUIT_SELECTION',
-  'FRUIT_GROWTH_CHECK',
   'NETTING',
   'SWEETENING_START',
   'IRRIGATE',
@@ -152,7 +150,6 @@ export const EVENT_TYPE_LABELS: Record<EventType, string> = {
   TOPPING_PRUNING: 'Bấm ngọn',
   FLOWER_SELECTION: 'Tuyển bông',
   FRUIT_SELECTION: 'Tuyển trái',
-  FRUIT_GROWTH_CHECK: 'Kiểm tra trái',
   NETTING: 'Lên lưới',
   SWEETENING_START: 'Bắt đầu tạo ngọt',
   POLLINATION_ISOLATION: 'Cách li',
@@ -178,7 +175,6 @@ export const EVENT_TYPE_ICONS: Record<string, string> = {
   TOPPING_PRUNING: 'scissors',
   FLOWER_SELECTION: 'leaf',
   FRUIT_SELECTION: 'leaf',
-  FRUIT_GROWTH_CHECK: 'clipboard-check',
   NETTING: 'leaf',
   SWEETENING_START: 'droplet',
   POLLINATION_ISOLATION: 'ban',
@@ -278,11 +274,6 @@ export const EVENT_FIELDS: Record<
     { key: 'rejectedCount', label: 'Số lượng loại', type: 'number' },
     { key: 'completedAt', label: 'Hoàn thành', type: 'datetime-local' },
   ],
-  FRUIT_GROWTH_CHECK: [
-    { key: 'avgDiameterCm', label: 'Đường kính TB (cm)', type: 'number' },
-    { key: 'avgWeightGrams', label: 'Khối lượng TB (g)', type: 'number' },
-    { key: 'observedAt', label: 'Thời điểm kiểm tra', type: 'datetime-local' },
-  ],
   NETTING: [
     { key: 'nettingType', label: 'Loại lưới', type: 'text' },
     { key: 'completedAt', label: 'Hoàn thành', type: 'datetime-local' },
@@ -331,9 +322,8 @@ export const allowedEventTypesForStatus = (status: BatchStatus): EventType[] => 
   if (status === 'SIX_LEAVES') allowed.push('VINE_TRAINING')
   if (status === 'VINE_TRAINING') allowed.push('TOPPING_PRUNING')
   if (status === 'TOPPING') allowed.push('FLOWER_SELECTION')
-  if (status === 'FLOWER_SELECTION' || status === 'POLLINATED') allowed.push('POLLINATION')
+  if (status === 'FLOWER_SELECTION') allowed.push('POLLINATION')
   if (status === 'POLLINATED') allowed.push('FRUIT_SELECTION')
-  if (status === 'FRUIT_SELECTION' || status === 'FRUIT_GROWING') allowed.push('FRUIT_GROWTH_CHECK')
   if (status === 'FRUIT_GROWING') allowed.push('NETTING')
   if (status === 'NETTING') allowed.push('SWEETENING_START')
   if (ACTIVE_CULTIVATION.has(status)) allowed.push('IRRIGATE', 'PRUNE_SHOOTS')

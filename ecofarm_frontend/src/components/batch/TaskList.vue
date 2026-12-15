@@ -60,7 +60,7 @@ const sortedQcTasks = computed(() => sortTasks(qcTasks.value))
 
 const taskGroups = computed(() =>
   [
-    { title: 'Hiện trường', tasks: sortedFarmerTasks.value },
+    { title: 'Canh tác', tasks: sortedFarmerTasks.value },
     { title: 'Kiểm định', tasks: sortedQcTasks.value },
   ].filter((g) => g.tasks.length > 0),
 )

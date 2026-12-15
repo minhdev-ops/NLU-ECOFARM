@@ -19,6 +19,9 @@ export const useReviewQueueQuery = (params: Ref<ReviewQueueParams>) =>
       }),
     initialPageParam: null as number | null,
     getNextPageParam: (last) => (last.hasMore ? last.lastIndex : null),
+    refetchInterval: 10_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
   })
 
 export const useReviewCountQuery = (params: Ref<ReviewQueueParams>) =>
@@ -29,6 +32,9 @@ export const useReviewCountQuery = (params: Ref<ReviewQueueParams>) =>
         greenhouseId: params.value.greenhouseId ?? undefined,
         reviewStatus: params.value.reviewStatus ?? undefined,
       }),
+    refetchInterval: 10_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
   })
 
 export const useEventQuery = (id: Ref<number | null>) =>
