@@ -34,6 +34,7 @@ declare module 'vue' {
     EfDatePicker: typeof import('./src/components/common/EfDatePicker.vue')['default']
     EfFilterPanel: typeof import('./src/components/common/EfFilterPanel.vue')['default']
     EfFocusStrip: typeof import('./src/components/common/EfFocusStrip.vue')['default']
+    EfGpsPicker: typeof import('./src/components/common/EfGpsPicker.vue')['default']
     EfInput: typeof import('./src/components/common/EfInput.vue')['default']
     EfPagination: typeof import('./src/components/common/EfPagination.vue')['default']
     EfSearchSelect: typeof import('./src/components/common/EfSearchSelect.vue')['default']

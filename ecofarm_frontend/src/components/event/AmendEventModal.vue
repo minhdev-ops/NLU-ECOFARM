@@ -10,6 +10,7 @@ import {
   AMEND_REASON_LABELS,
   EVENT_FIELDS,
   EVENT_TYPE_LABELS,
+  FIELD_OPTION_LABELS,
   type AmendReason,
   type CultivationEvent,
   type EventType,
@@ -62,7 +63,7 @@ const setFormField = (key: string, value: unknown) => {
 
 const reasonOptions = Object.entries(AMEND_REASON_LABELS) as [AmendReason, string][]
 const reasonOptionItems = reasonOptions.map(([value, label]) => ({ value, label }))
-const asOptions = (options?: string[]) => (options ?? []).map((o) => ({ value: o, label: o }))
+const asOptions = (options?: string[]) => (options ?? []).map((o) => ({ value: o, label: FIELD_OPTION_LABELS[o] ?? o }))
 
 const noteRequired = computed(() => AMEND_REASONS_REQUIRING_NOTE.has(reasonCode.value))
 const willReopenTask = computed(() => AMEND_REASONS_REOPENING_TASK.has(reasonCode.value))
@@ -82,10 +83,29 @@ const missingFields = computed(() => {
   return missing
 })
 
+const numericError = (value: unknown) => {
+  if (value === '' || value === undefined || value === null) return ''
+  const n = Number(value)
+  if (!Number.isFinite(n)) return 'Giá trị phải là số hợp lệ.'
+  return n < 0 ? 'Không được nhập số âm.' : ''
+}
+const numericErrors = computed(() => {
+  const errors: Record<string, string> = {}
+  for (const f of fields.value) {
+    if (f.type !== 'number') continue
+    const msg = numericError(data.value[f.key])
+    if (msg) errors[f.key] = msg
+  }
+  return errors
+})
+const invalidLabels = computed(() =>
+  fields.value.filter((f) => numericErrors.value[f.key]).map((f) => f.label),
+)
 const canSubmit = computed(
   () =>
     !!event.value &&
     missingFields.value.length === 0 &&
+    invalidLabels.value.length === 0 &&
     !mutation.isPending.value,
 )
 
@@ -241,9 +261,15 @@ const onSubmit = () => {
           :id="`amend-field-${f.key}`"
           :model-value="formData[f.key]"
           :type="f.type"
+          :min="f.type === 'number' ? '0' : undefined"
           :step="f.type === 'number' ? 'any' : undefined"
+          :class="{ 'is-invalid': numericErrors[f.key] }"
+          :aria-invalid="numericErrors[f.key] ? 'true' : undefined"
           @update:model-value="(v) => setFormField(f.key, v)"
         />
+        <div v-if="numericErrors[f.key]" class="invalid-feedback d-block">
+          {{ numericErrors[f.key] }}
+        </div>
       </div>
 
       <div>
@@ -275,8 +301,11 @@ const onSubmit = () => {
         />
       </div>
 
-      <p v-if="missingFields.length" class="ef-help mb-0">
-        Còn thiếu: {{ missingFields.join(', ') }}.
+      <p v-if="missingFields.length || invalidLabels.length" class="ef-help mb-0">
+        <span v-if="missingFields.length">Còn thiếu: {{ missingFields.join(', ') }}.</span>
+        <span v-if="invalidLabels.length">
+          Giá trị không hợp lệ: {{ invalidLabels.join(', ') }}.
+        </span>
       </p>
 
       <div v-if="mutation.isError.value" class="alert alert-danger mb-0">

@@ -3,7 +3,7 @@ export type QcStatus = 'QC_PASSED' | 'FAILED' | 'REJECTED' | 'PENDING_REVIEW' | 
 export interface RecordQcRequest {
   brixSamples: number[]
   weightSamples: number[]
-  passed: boolean
+  passed?: boolean
   photoHashes?: string[]
   harvestDate?: number | null
   notes?: string | null

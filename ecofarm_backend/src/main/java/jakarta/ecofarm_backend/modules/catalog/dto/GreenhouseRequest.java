@@ -26,12 +26,8 @@ public class GreenhouseRequest {
     @Size(max = 500, message = "Location must be at most 500 characters")
     private String location;
 
-    @DecimalMin(value = "-90.0", message = "Vĩ độ phải từ -90 đến 90")
-    @DecimalMax(value = "90.0", message = "Vĩ độ phải từ -90 đến 90")
     private BigDecimal gpsLat;
 
-    @DecimalMin(value = "-180.0", message = "Kinh độ phải từ -180 đến 180")
-    @DecimalMax(value = "180.0", message = "Kinh độ phải từ -180 đến 180")
     private BigDecimal gpsLng;
 
     @DecimalMin(value = "0", message = "Diện tích phải lớn hơn hoặc bằng 0")

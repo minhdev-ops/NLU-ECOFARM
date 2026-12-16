@@ -22,9 +22,9 @@ public class BatchTaskResponse {
     private String description;
     @Positive
     private Long assignedById;
-    private Long assignedAt;
-    private Long dueDate;
-    private Long completedAt;
+    private String assignedAt;
+    private String dueDate;
+    private String completedAt;
     private String status;
     @Positive
     private Long eventId;

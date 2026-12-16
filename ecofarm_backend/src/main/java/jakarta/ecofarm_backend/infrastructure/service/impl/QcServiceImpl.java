@@ -109,6 +109,11 @@ public class QcServiceImpl implements QcService {
                 .orElseThrow(() -> new EntityNotFoundException(ErrorCode.USER_NOT_FOUND));
 
         validateEngineerPermission(batch, actor);
+        boolean isQc = actor.getRoles().stream().anyMatch(r -> r.getRoleName() == RoleEnum.QUALITY_CONTROL);
+        if (isQc && command.passed() != null) {
+            throw new PermissionDeniedException(ErrorCode.PERMISSION_DENIED.getCode(),
+                    "QUALITY_CONTROL không được phép quyết định đạt/không đạt QC, chỉ ghi nhận số liệu đo đạc.");
+        }
         BatchStatus currentStatus = Optional.ofNullable(batch.getStatus())
                 .orElse(BatchStatus.DRAFT);
 
@@ -278,8 +283,7 @@ public class QcServiceImpl implements QcService {
 
         boolean canReview = reviewer.getRoles().stream()
                 .anyMatch(r -> r.getRoleName() == RoleEnum.ADMIN
-                        || r.getRoleName() == RoleEnum.ENGINEER
-                        || r.getRoleName() == RoleEnum.QUALITY_CONTROL);
+                        || r.getRoleName() == RoleEnum.ENGINEER);
         if (!canReview) {
             throw new PermissionDeniedException(ErrorCode.PERMISSION_DENIED);
         }
@@ -291,9 +295,9 @@ public class QcServiceImpl implements QcService {
         Batch batch = Optional.ofNullable(batchService.findById(command.batchId()))
                 .orElseThrow(() -> new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND));
 
-        boolean isAdminOrQc = reviewer.getRoles().stream()
-                .anyMatch(r -> r.getRoleName() == RoleEnum.ADMIN || r.getRoleName() == RoleEnum.QUALITY_CONTROL);
-        if (!isAdminOrQc && !batch.isOwnedByEngineer(reviewer.getId())) {
+        boolean isAdmin = reviewer.getRoles().stream()
+                .anyMatch(r -> r.getRoleName() == RoleEnum.ADMIN);
+        if (!isAdmin && !batch.isOwnedByEngineer(reviewer.getId())) {
             throw new PermissionDeniedException(ErrorCode.BATCH_NOT_ASSIGNED);
         }
 
@@ -921,14 +925,13 @@ public class QcServiceImpl implements QcService {
     private void validateHarvestPermission(Batch batch, User actor) {
         boolean isAdmin = actor.getRoles().stream().anyMatch(r -> r.getRoleName() == RoleEnum.ADMIN);
         boolean isEngineer = actor.getRoles().stream().anyMatch(r -> r.getRoleName() == RoleEnum.ENGINEER);
-        boolean isQualityControl = actor.getRoles().stream().anyMatch(r -> r.getRoleName() == RoleEnum.QUALITY_CONTROL);
         boolean isWorker = actor.getRoles().stream().anyMatch(r -> r.getRoleName() == RoleEnum.FARMER);
 
-        if (!isAdmin && !isEngineer && !isQualityControl && !isWorker) {
+        if (!isAdmin && !isEngineer && !isWorker) {
             throw new PermissionDeniedException(ErrorCode.PERMISSION_DENIED);
         }
 
-        if (isAdmin || isQualityControl) {
+        if (isAdmin) {
             return;
         }
 

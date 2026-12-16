@@ -16,7 +16,6 @@ export type TaskType =
   | 'TOPPING_PRUNING'
   | 'FLOWER_SELECTION'
   | 'FRUIT_SELECTION'
-  | 'FRUIT_GROWTH_CHECK'
   | 'NETTING'
   | 'SWEETENING_START'
   | 'NOTE'
@@ -31,7 +30,6 @@ export const FARMER_TASK_TYPES: TaskType[] = [
   'FLOWER_SELECTION',
   'POLLINATION',
   'FRUIT_SELECTION',
-  'FRUIT_GROWTH_CHECK',
   'NETTING',
   'SWEETENING_START',
   'POLLINATION_ISOLATION',
@@ -42,7 +40,7 @@ export const FARMER_TASK_TYPES: TaskType[] = [
   'NOTE',
 ]
 
-export const QC_TASK_TYPES: TaskType[] = ['START_SAMPLE_TESTING', 'HARVEST']
+export const QC_TASK_TYPES: TaskType[] = ['START_SAMPLE_TESTING']
 
 export const allowedTaskTypesForStatus = (
   status: BatchStatus | undefined,
@@ -68,9 +66,9 @@ export interface BatchTask {
   taskType: string
   description: string | null
   assignedById: number | null
-  assignedAt: number | null
-  dueDate: number | null
-  completedAt: number | null
+  assignedAt: string | null
+  dueDate: string | null
+  completedAt: string | null
   status: TaskStatus
   eventId: number | null
   completionEventId: number | null
@@ -102,7 +100,6 @@ export const TASK_TYPE_LABELS: Record<string, string> = {
   TOPPING_PRUNING: 'Bấm ngọn',
   FLOWER_SELECTION: 'Tuyển bông',
   FRUIT_SELECTION: 'Tuyển trái',
-  FRUIT_GROWTH_CHECK: 'Kiểm tra trái',
   NETTING: 'Lên lưới',
   SWEETENING_START: 'Bắt đầu tạo ngọt',
   NOTE: 'Ghi chú',
@@ -186,11 +183,6 @@ export const TASK_FIELDS: Record<
     { key: 'selectedCount', label: 'Số lượng chọn', type: 'number' },
     { key: 'rejectedCount', label: 'Số lượng loại', type: 'number' },
     { key: 'completedAt', label: 'Hoàn thành', type: 'datetime-local' },
-  ],
-  FRUIT_GROWTH_CHECK: [
-    { key: 'avgDiameterCm', label: 'Đường kính TB (cm)', type: 'number' },
-    { key: 'avgWeightGrams', label: 'Khối lượng TB (g)', type: 'number' },
-    { key: 'observedAt', label: 'Thời điểm kiểm tra', type: 'datetime-local' },
   ],
   NETTING: [
     { key: 'nettingType', label: 'Loại lưới', type: 'text' },

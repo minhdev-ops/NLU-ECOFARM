@@ -39,6 +39,7 @@ import jakarta.ecofarm_backend.infrastructure.service.EventSchemaService;
 import jakarta.ecofarm_backend.infrastructure.service.LedgerRecordService;
 import jakarta.ecofarm_backend.infrastructure.service.OutboxEventService;
 import jakarta.ecofarm_backend.infrastructure.service.UserService;
+import jakarta.ecofarm_backend.infrastructure.service.VarietyService;
 import jakarta.ecofarm_backend.modules.event.dto.AmendEventRequest;
 import jakarta.ecofarm_backend.modules.event.dto.CreateEventRequest;
 import jakarta.ecofarm_backend.modules.event.dto.EventRecordCommand;
@@ -73,6 +74,89 @@ public class EventFacadeImpl implements EventFacade {
     private static final EnumSet<EventType> NON_AMENDABLE_TYPES = EnumSet.of(
             EventType.TASK_ASSIGNED, EventType.EVENT_APPROVED, EventType.EVENT_REJECTED, EventType.QC, EventType.HARVEST
     );
+    private enum TaskTypeLabel {
+        SOWING("Xuống giống"),
+        POLLINATION("Thụ phấn"),
+        IRRIGATE("Tưới nước"),
+        FERTILIZE_IRRIGATE("Bón phân"),
+        SPRAY_PESTICIDE("Phun thuốc"),
+        PRUNE_SHOOTS("Tỉa chồi"),
+        POLLINATION_ISOLATION("Cách li"),
+        GROWTH_MILESTONE("Ra lá"),
+        VINE_TRAINING("Quấn dây"),
+        TOPPING_PRUNING("Bấm ngọn"),
+        FLOWER_SELECTION("Tuyển bông"),
+        FRUIT_SELECTION("Tuyển trái"),
+        NETTING("Lên lưới"),
+        SWEETENING_START("Bắt đầu tạo ngọt"),
+        NOTE("Ghi chú"),
+        START_SAMPLE_TESTING("Bắt đầu lấy mẫu kiểm định"),
+        HARVEST("Thu hoạch");
+
+        private final String label;
+
+        TaskTypeLabel(String label) {
+            this.label = label;
+        }
+
+        public String getLabel() {
+            return label;
+        }
+
+        public static String translate(String key) {
+            try {
+                return TaskTypeLabel.valueOf(key).getLabel();
+            } catch (IllegalArgumentException e) {
+                return key;
+            }
+        }
+    }
+
+    private enum PollinationMethodLabel {
+        manual("Thủ công"),
+        bee("Ong thụ phấn");
+
+        private final String label;
+
+        PollinationMethodLabel(String label) {
+            this.label = label;
+        }
+
+        public String getLabel() {
+            return label;
+        }
+
+        public static String translate(String key) {
+            try {
+                return PollinationMethodLabel.valueOf(key).getLabel();
+            } catch (IllegalArgumentException e) {
+                return key;
+            }
+        }
+    }
+
+    private enum GrowthStageLabel {
+        TWO_LEAVES("2 lá thật"),
+        SIX_LEAVES("6 lá thật");
+
+        private final String label;
+
+        GrowthStageLabel(String label) {
+            this.label = label;
+        }
+
+        public String getLabel() {
+            return label;
+        }
+
+        public static String translate(String key) {
+            try {
+                return GrowthStageLabel.valueOf(key).getLabel();
+            } catch (IllegalArgumentException e) {
+                return key;
+            }
+        }
+    }
 
     @Inject
     private BatchService batchService;
@@ -100,6 +184,9 @@ public class EventFacadeImpl implements EventFacade {
 
     @Inject
     private LedgerRecordService ledgerRecordService;
+
+    @Inject
+    private VarietyService varietyService;
 
     @Override
     @Transactional
@@ -229,10 +316,11 @@ public class EventFacadeImpl implements EventFacade {
             event.setReviewedBy(userService.findById(principal.getId()).orElse(null));
             event.setReviewedAt(now);
             cultivationEventService.save(event);
-            advanceBatchStage(type, batch, occurredAt);
-            if (type == EventType.POLLINATION) {
-                recalculateExpectedHarvestDate(batch, occurredAt);
-            }
+        }
+
+        advanceBatchStage(type, batch, occurredAt);
+        if (type == EventType.POLLINATION) {
+            recalculateExpectedHarvestDate(batch, occurredAt);
         }
 
         return BaseResponse.build(toResponse(event));
@@ -329,11 +417,15 @@ public class EventFacadeImpl implements EventFacade {
         String targetHash = CanonicalJsonUtil.hashJson(event.getEventData());
         createMetaEvent(batch, EventType.EVENT_APPROVED, targetHash, principal.getId(), now, OutboxTarget.PRIVATE);
 
-        Object occurredAtRaw = parsePayload(event.getEventData()).get("occurredAt");
-        long eventOccurredAt = occurredAtRaw instanceof Number n ? n.longValue() : now;
-        advanceBatchStage(event.getEventType(), batch, eventOccurredAt);
-        if (event.getEventType() == EventType.POLLINATION) {
-            recalculateExpectedHarvestDate(batch, eventOccurredAt);
+        boolean linkedTask = batchTaskService.existsByCompletionEventId(event.getId());
+        autoCompleteTaskForEvent(event, event.getRecordedBy(), principal, batch, now);
+        if (!linkedTask) {
+            Object occurredAtRaw = parsePayload(event.getEventData()).get("occurredAt");
+            long occurredAt = occurredAtRaw instanceof Number n ? n.longValue() : event.getRecordedAt();
+            advanceBatchStage(event.getEventType(), batch, occurredAt);
+            if (event.getEventType() == EventType.POLLINATION) {
+                recalculateExpectedHarvestDate(batch, occurredAt);
+            }
         }
 
         return BaseResponse.build(toResponse(event));
@@ -505,8 +597,6 @@ public class EventFacadeImpl implements EventFacade {
             throw new UnprocessableEntityException(ErrorCode.EVENT_SCHEMA_INVALID, errors);
         }
 
-        validateOrdering(original.getEventType(), request.getData(), batch, occurredAt);
-
         CultivationEvent newEvent = record(EventRecordCommand.builder()
                 .batchId(batch.getId())
                 .eventType(original.getEventType())
@@ -530,11 +620,10 @@ public class EventFacadeImpl implements EventFacade {
         superseded.setStatus(EventChainStatus.SUPERSEDED);
         cultivationEventService.save(superseded);
 
+        autoCompleteTaskForEvent(newEvent, original.getRecordedBy(), principal, batch, now);
+
         if (batchTaskService != null) {
             batchTaskService.findByCompletionEventId(superseded.getId()).ifPresent(task -> {
-                if (task.getStatus() == TaskStatus.COMPLETED) {
-                    advanceBatchStage(newEvent.getEventType(), batch, occurredAt);
-                }
                 if (request.getAmendReason().reopensTask()) {
                     task.setStatus(TaskStatus.ASSIGNED);
                     task.setCompletedAt(null);
@@ -706,6 +795,40 @@ public class EventFacadeImpl implements EventFacade {
         return meta;
     }
 
+    private void autoCompleteTaskForEvent(CultivationEvent event, User originalRecorder, UserSecurityDetailsPrincipal principal, Batch batch, long now) {
+        User farmer = originalRecorder != null ? originalRecorder : event.getRecordedBy();
+        if (farmer == null || farmer.getRoles() == null || farmer.getRoles().isEmpty()) {
+            return;
+        }
+        boolean isStaff = farmer.getRoles().stream().anyMatch(r ->
+                r.getRoleName() == RoleEnum.ENGINEER || r.getRoleName() == RoleEnum.ADMIN);
+        if (isStaff) {
+            return;
+        }
+
+        BatchTask task = batchTaskService.findByBatchAndStatus(batch.getId(), TaskStatus.ASSIGNED).stream()
+                .filter(t -> t.getTaskType() == event.getEventType())
+                .findFirst().orElse(null);
+        if (task == null) {
+            String targetHash = CanonicalJsonUtil.hashJson(event.getEventData());
+            CultivationEvent assignedEvent = createMetaEvent(batch, EventType.TASK_ASSIGNED, targetHash,
+                    principal.getId(), now, OutboxTarget.PRIVATE);
+            task = BatchTask.builder()
+                    .batch(batch)
+                    .taskType(event.getEventType())
+                    .worker(farmer)
+                    .assignedBy(userService.findById(principal.getId()).orElse(null))
+                    .assignedAt(now)
+                    .event(assignedEvent)
+                    .description(event.getNotes())
+                    .build();
+        }
+        task.setStatus(TaskStatus.COMPLETED);
+        task.setCompletedAt(now);
+        task.setCompletionEvent(event);
+        batchTaskService.save(task);
+    }
+
     private String buildOutboxPayload(String batchIdHash, Long eventId, String eventHash, String prevHash,
                                       Map<String, Object> payload) {
         Map<String, Object> outboxMap = new LinkedHashMap<>();
@@ -753,8 +876,46 @@ public class EventFacadeImpl implements EventFacade {
     private EventResponse toResponse(CultivationEvent event) {
         Map<String, Object> payload = parsePayload(event.getEventData());
         Map<String, Object> data = payload.get("data") instanceof Map
-                ? (Map<String, Object>) payload.get("data")
+                ? new LinkedHashMap<>((Map<String, Object>) payload.get("data"))
                 : new LinkedHashMap<>();
+        data.remove("targetEventHash");
+        if (data.get("varietyId") instanceof Number n) {
+            data.remove("varietyId");
+            Variety variety = varietyService.findById(n.longValue());
+            if (variety != null) {
+                data.put("varietyName", variety.getName());
+            }
+        }
+        if (event.getEventType() == EventType.POLLINATION && data.get("method") instanceof String method) {
+            data.put("method", PollinationMethodLabel.translate(method));
+        }
+        if (event.getEventType() == EventType.GROWTH_MILESTONE && data.get("stage") instanceof String stage) {
+            data.put("stage", GrowthStageLabel.translate(stage));
+        }
+        if (event.getEventType() == EventType.TASK_ASSIGNED) {
+            if (data.get("taskType") instanceof String taskType) {
+                data.put("taskType", TaskTypeLabel.translate(taskType));
+            }
+            if (data.get("workerId") instanceof Number n) {
+                data.remove("workerId");
+                userService.findById(n.longValue())
+                        .map(User::getFullName)
+                        .ifPresent(name -> data.put("workerName", name));
+            }
+            if (data.get("taskId") instanceof Number n) {
+                data.remove("taskId");
+                batchTaskService.findById(n.longValue())
+                        .map(BatchTask::getTaskType)
+                        .map(type -> type == null ? null : TaskTypeLabel.translate(type.name()))
+                        .ifPresent(name -> data.put("taskName", name));
+            }
+        }
+        if (data.get("assignedAt") instanceof Number n) {
+            data.put("assignedAt", toIso(n.longValue()));
+        }
+        if (data.get("dueDate") instanceof Number n) {
+            data.put("dueDate", toIso(n.longValue()));
+        }
         Long occurredAt = payload.get("occurredAt") instanceof Number n ? n.longValue() : event.getRecordedAt();
         BatchAssignment assignment = findRecorderAssignment(event);
         User assigner = assignment == null ? null : assignment.getAssigner();
@@ -772,10 +933,10 @@ public class EventFacadeImpl implements EventFacade {
                 .merkleProof(event.getMerkleProof())
                 .recordedById(event.getRecordedBy() == null ? null : event.getRecordedBy().getId())
                 .recordedByName(event.getRecordedBy() == null ? null : event.getRecordedBy().getFullName())
-                .occurredAt(occurredAt)
-                .recordedAt(event.getRecordedAt())
+                .occurredAt(toIso(occurredAt))
+                .recordedAt(toIso(event.getRecordedAt()))
                 .reviewedById(event.getReviewedBy() == null ? null : event.getReviewedBy().getId())
-                .reviewedAt(event.getReviewedAt())
+                .reviewedAt(toIso(event.getReviewedAt()))
                 .amendsEventId(event.getAmendsEvent() == null ? null : event.getAmendsEvent().getId())
                 .amendReason(event.getAmendReason() == null ? null : event.getAmendReason().name())
                 .batchCode(event.getBatch() == null ? null : event.getBatch().getBatchCode())
@@ -787,6 +948,10 @@ public class EventFacadeImpl implements EventFacade {
                 .taskId(batchTaskService.findByCompletionEventId(event.getId())
                         .map(BatchTask::getId).orElse(null))
                 .build();
+    }
+
+    private static String toIso(Long epochMillis) {
+        return epochMillis == null ? null : Instant.ofEpochMilli(epochMillis).toString();
     }
 
     private Map<String, Object> parsePayload(String payload) {
@@ -845,12 +1010,6 @@ public class EventFacadeImpl implements EventFacade {
                 if (status != BatchStatus.POLLINATED) {
                     throw new UnprocessableEntityException(ErrorCode.EVENT_ORDER_INVALID,
                             List.of("Tuyển trái chỉ ghi nhận sau khi thụ phấn (POLLINATED)"));
-                }
-            }
-            case FRUIT_GROWTH_CHECK -> {
-                if (status != BatchStatus.FRUIT_SELECTION && status != BatchStatus.FRUIT_GROWING) {
-                    throw new UnprocessableEntityException(ErrorCode.EVENT_ORDER_INVALID,
-                            List.of("Kiểm tra trái chỉ ghi nhận trong giai đoạn nuôi trái (FRUIT_SELECTION / FRUIT_GROWING)"));
                 }
             }
             case NETTING -> {
@@ -936,11 +1095,10 @@ public class EventFacadeImpl implements EventFacade {
         } else if (type == EventType.FRUIT_SELECTION && batch.canFire(BatchEvent.SELECT_FRUIT)) {
             batch.fire(BatchEvent.SELECT_FRUIT);
             changed = true;
-        } else if (type == EventType.FRUIT_GROWTH_CHECK
-                && status == BatchStatus.FRUIT_SELECTION
-                && batch.canFire(BatchEvent.GROW_FRUIT)) {
-            batch.fire(BatchEvent.GROW_FRUIT);
-            changed = true;
+            if (batch.canFire(BatchEvent.GROW_FRUIT)) {
+                batch.fire(BatchEvent.GROW_FRUIT);
+                changed = true;
+            }
         } else if (type == EventType.NETTING && batch.canFire(BatchEvent.START_NETTING)) {
             batch.fire(BatchEvent.START_NETTING);
             changed = true;
@@ -988,7 +1146,6 @@ public class EventFacadeImpl implements EventFacade {
             case FLOWER_SELECTION -> BatchStatus.FLOWER_SELECTION;
             case POLLINATION -> BatchStatus.POLLINATED;
             case FRUIT_SELECTION -> BatchStatus.FRUIT_SELECTION;
-            case FRUIT_GROWTH_CHECK -> BatchStatus.FRUIT_GROWING;
             case NETTING -> BatchStatus.NETTING;
             case SWEETENING_START -> BatchStatus.SWEETENING;
             case POLLINATION_ISOLATION -> BatchStatus.QUARANTINE;

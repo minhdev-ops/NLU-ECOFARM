@@ -51,6 +51,7 @@ const assigned = computed(() => assignedStore.workers)
 const roles = computed(() => userStore.user?.role ?? [])
 const isEngineer = computed(() => roles.value.includes('ENGINEER'))
 const isFarmer = computed(() => roles.value.includes('FARMER'))
+const isQc = computed(() => roles.value.includes('QUALITY_CONTROL'))
 const isAdmin = computed(() => roles.value.includes('ADMIN'))
 const canManage = computed(() => isEngineer.value)
 const canViewShipments = computed(
@@ -73,8 +74,7 @@ const canViewQc = computed(
   () =>
     isAdmin.value ||
     isEngineer.value ||
-    roles.value.includes('QUALITY_CONTROL') ||
-    roles.value.includes('USER'),
+    roles.value.includes('QUALITY_CONTROL'),
 )
 const canViewHistory = computed(
   () =>
@@ -89,6 +89,9 @@ const { data: latestQc, isLoading: qcLoading } = useQuery({
   queryFn: () => qcService.getLatestQc(id.value),
   enabled: computed(() => id.value > 0 && canViewQc.value),
   retry: false,
+  refetchInterval: 10_000,
+  refetchIntervalInBackground: false,
+  refetchOnWindowFocus: true,
 })
 
 const { data: history, isLoading: historyLoading } = useQuery({
@@ -96,6 +99,9 @@ const { data: history, isLoading: historyLoading } = useQuery({
   queryFn: () => batchService.listBatchHistory(id.value),
   enabled: computed(() => id.value > 0 && canViewHistory.value),
   retry: false,
+  refetchInterval: 10_000,
+  refetchIntervalInBackground: false,
+  refetchOnWindowFocus: true,
 })
 
 const formatHistoryMoment = (ms: number | null): string => {
@@ -136,9 +142,6 @@ const problem = computed(() => error.value as (Error & { status?: number } & Par
 const errorStatus = computed(() => problem.value?.status ?? 0)
 const locked = computed(() => data.value?.locked ?? false)
 const statusMeta = computed(() => (data.value ? STATUS_META[data.value.status] : null))
-const forwardNextEvent = computed<BatchEvent | null>(
-  () => data.value?.allowedNextEvents?.find((ev) => ev !== 'REJECT') ?? null,
-)
 const canRejectBatch = computed(() => data.value?.allowedNextEvents?.includes('REJECT') ?? false)
 const canOpenQc = computed(
   () =>
@@ -521,15 +524,6 @@ const traceable = computed(() =>
 
           <div class="bdt-hero__actions">
             <BButton
-              v-if="isEngineer && !locked && forwardNextEvent"
-              size="sm"
-              variant="success"
-              @click="openTransition(forwardNextEvent)"
-            >
-              <FontAwesomeIcon icon="arrow-right" aria-hidden="true" />
-              {{ BATCH_EVENT_LABELS[forwardNextEvent] }}
-            </BButton>
-            <BButton
               v-if="canOpenQc"
               size="sm"
               variant="outline-primary"
@@ -583,16 +577,6 @@ const traceable = computed(() =>
             <span class="bdt-steps__label">{{ stage.label }}</span>
             <span v-if="stage.key === 'SEEDED' && currentGrowthStage" class="bdt-steps__sub">
               {{ currentGrowthStage }}
-              <button
-                v-if="(isEngineer || isFarmer) && !locked"
-                type="button"
-                class="bdt-steps__quick"
-                aria-label="Ghi nhật ký nhanh"
-                title="Ghi nhật ký"
-                @click.stop="router.push({ name: 'batch-log', params: { id } })"
-              >
-                <FontAwesomeIcon icon="plus" aria-hidden="true" />
-              </button>
             </span>
             <span class="bdt-steps__date">{{ stageDate(stage.key) }}</span>
           </li>
@@ -705,6 +689,7 @@ const traceable = computed(() =>
                 :batch-status="data.status"
                 :is-engineer="isEngineer"
                 :is-farmer="isFarmer"
+                :is-qc="isQc"
                 :locked="locked"
                 :workers="assigned"
               />

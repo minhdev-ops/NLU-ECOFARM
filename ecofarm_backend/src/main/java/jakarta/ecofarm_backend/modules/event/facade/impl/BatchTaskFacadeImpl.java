@@ -34,6 +34,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.EnumSet;
@@ -46,8 +47,7 @@ import java.util.Set;
 public class BatchTaskFacadeImpl implements BatchTaskFacade {
 
     private static final Set<EventType> QC_TASK_TYPES = EnumSet.of(
-            EventType.START_SAMPLE_TESTING,
-            EventType.HARVEST
+            EventType.START_SAMPLE_TESTING
     );
     private static final Set<EventType> FARMER_TASK_TYPES = EnumSet.of(
             EventType.SOWING,
@@ -57,7 +57,6 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
             EventType.FLOWER_SELECTION,
             EventType.POLLINATION,
             EventType.FRUIT_SELECTION,
-            EventType.FRUIT_GROWTH_CHECK,
             EventType.NETTING,
             EventType.SWEETENING_START,
             EventType.POLLINATION_ISOLATION,
@@ -207,8 +206,14 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
             throw new PermissionDeniedException(ErrorCode.BATCH_NOT_ASSIGNED);
         }
 
+        boolean qcOnly = principal.hasRole(RoleEnum.QUALITY_CONTROL.name())
+                && !principal.hasRole(RoleEnum.ENGINEER.name())
+                && !principal.hasRole(RoleEnum.ADMIN.name())
+                && !principal.hasRole(RoleEnum.PACKER.name())
+                && !principal.hasRole(RoleEnum.FARMER.name());
+
         Long cursor = lastIndex == null || lastIndex <= 0 ? null : lastIndex;
-        Long workerId = farmerOnly ? principal.getId() : null;
+        Long workerId = farmerOnly || qcOnly ? principal.getId() : null;
         List<BatchTask> tasks = batchTaskService.findPage(batchId, workerId, cursor, status, PageCriteria.LENGTH + 1);
         boolean hasMore = tasks.size() > PageCriteria.LENGTH;
         List<BatchTask> page = hasMore ? tasks.subList(0, PageCriteria.LENGTH) : tasks;
@@ -247,7 +252,7 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
                 .actorId(principal.getId())
                 .build());
 
-        // Stage advances only after approval
+        eventFacade.advanceBatchStage(task.getTaskType(), batch, occurredAt);
 
         task.setCompletedAt(now);
         task.setStatus(TaskStatus.COMPLETED);
@@ -305,13 +310,17 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
                 .taskType(task.getTaskType() == null ? null : task.getTaskType().name())
                 .description(task.getDescription())
                 .assignedById(task.getAssignedBy() == null ? null : task.getAssignedBy().getId())
-                .assignedAt(task.getAssignedAt())
-                .dueDate(task.getDueDate())
-                .completedAt(task.getCompletedAt())
+                .assignedAt(toIso(task.getAssignedAt()))
+                .dueDate(toIso(task.getDueDate()))
+                .completedAt(toIso(task.getCompletedAt()))
                 .status(task.getStatus() == null ? null : task.getStatus().name())
                 .eventId(task.getEvent() == null ? null : task.getEvent().getId())
                 .completionEventId(task.getCompletionEvent() == null ? null : task.getCompletionEvent().getId())
                 .build();
+    }
+
+    private static String toIso(Long epochMillis) {
+        return epochMillis == null ? null : Instant.ofEpochMilli(epochMillis).toString();
     }
 
     private long parseOccurredAt(String raw, long defaultNow) {

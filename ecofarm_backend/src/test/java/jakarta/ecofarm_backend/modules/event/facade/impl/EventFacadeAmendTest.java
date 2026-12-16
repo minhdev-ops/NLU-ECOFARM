@@ -22,6 +22,7 @@ import jakarta.ecofarm_backend.infrastructure.service.BatchTaskService;
 import jakarta.ecofarm_backend.infrastructure.service.CultivationEventService;
 import jakarta.ecofarm_backend.infrastructure.service.OutboxEventService;
 import jakarta.ecofarm_backend.infrastructure.service.UserService;
+import jakarta.ecofarm_backend.infrastructure.service.VarietyService;
 import jakarta.ecofarm_backend.infrastructure.service.impl.EventSchemaServiceImpl;
 import jakarta.ecofarm_backend.modules.event.dto.AmendEventRequest;
 import jakarta.ecofarm_backend.modules.event.dto.EventResponse;
@@ -74,8 +75,8 @@ class EventFacadeAmendTest {
                 .batch(batch)
                 .seq(1)
                 .eventType(EventType.IRRIGATE)
-                .status(EventChainStatus.CONFIRMED)
-                .reviewStatus(EventReviewStatus.APPROVED)
+                .status(EventChainStatus.PENDING)
+                .reviewStatus(EventReviewStatus.UNREVIEWED)
                 .recordedBy(farmer)
                 .recordedAt(System.currentTimeMillis() - 60_000L)
                 .eventData("{\"data\":{\"waterLiters\":10,\"appliedAt\":\"2026-12-10T08:00:00.000Z\"}}")
@@ -170,6 +171,7 @@ class EventFacadeAmendTest {
         TestDoubles.inject(facade, "userService", userService);
         TestDoubles.inject(facade, "batchTaskService", batchTaskService);
         TestDoubles.inject(facade, "eventSchemaService", new EventSchemaServiceImpl());
+        TestDoubles.inject(facade, "varietyService", TestDoubles.proxy(VarietyService.class, (p, m, args) -> null));
     }
 
     @Test
@@ -213,10 +215,39 @@ class EventFacadeAmendTest {
     }
 
     @Test
-    void amendRejectedWhenLinkedTaskCompletionEventAlreadyReviewed() {
-        AmendEventRequest req = amendRequest(AmendReason.WRONG_QUANTITY, "note");
+    void amendRejectedWhenEventConfirmedOrReviewed() {
+        targetEvent.setStatus(EventChainStatus.CONFIRMED);
+        targetEvent.setReviewStatus(EventReviewStatus.APPROVED);
+        assertEquals(EventReviewStatus.APPROVED, targetEvent.getReviewStatus());
+        assertEquals(EventChainStatus.CONFIRMED, targetEvent.getStatus());
+
+        AmendEventRequest req = amendRequest(AmendReason.WRONG_QUANTITY, "Sửa lại lượng nước");
+
         assertEquals(ErrorCode.EVENT_ALREADY_REVIEWED.getCode(),
                 assertThrows(ConflictException.class, () -> facade.amend(50L, req)).getCode());
+    }
+
+    @Test
+    void amendSucceedsRegardlessOfEventOrder() {
+        targetEvent.setReviewStatus(EventReviewStatus.UNREVIEWED);
+        targetEvent.setStatus(EventChainStatus.PENDING);
+        targetEvent.setEventType(EventType.POLLINATION);
+        batch.setStartDate(System.currentTimeMillis());
+
+        AmendEventRequest req = new AmendEventRequest();
+        req.setOccurredAt(Instant.now().minusSeconds(86_400).toString());
+        req.setData(Map.of(
+                "pollinationDate", Instant.now().minusSeconds(86_400).toString(),
+                "method", "MANUAL",
+                "flowerCount", 12
+        ));
+        req.setAmendReason(AmendReason.WRONG_TIME);
+        req.setNotes("Đính chính thời điểm thụ phấn");
+
+        EventResponse res = facade.amend(50L, req).getData();
+
+        assertEquals(EventChainStatus.CONFIRMED.name(), res.getStatus());
+        assertEquals(EventChainStatus.SUPERSEDED, targetEvent.getStatus());
     }
 
     @Test
@@ -256,6 +287,11 @@ class EventFacadeAmendTest {
         assertEquals(EventChainStatus.SUPERSEDED, targetEvent.getStatus());
         assertEquals(EventChainStatus.CONFIRMED.name(), first.getStatus());
         assertEquals(50L, first.getAmendsEventId());
+
+        CultivationEvent pending = storedEvents.stream()
+                .filter(e -> first.getId().equals(e.getId())).findFirst().orElseThrow();
+        pending.setStatus(EventChainStatus.PENDING);
+        pending.setReviewStatus(EventReviewStatus.UNREVIEWED);
 
         EventResponse second = facade.amend(50L, amendRequest(AmendReason.WRONG_TIME, "Lần 2")).getData();
         assertEquals(EventChainStatus.SUPERSEDED, targetEvent.getStatus());

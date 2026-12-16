@@ -28,6 +28,7 @@ const props = defineProps<{
   batchStatus?: BatchStatus
   isEngineer: boolean
   isFarmer: boolean
+  isQc: boolean
   locked: boolean
   workers: { id: number; fullName: string }[]
 }>()
@@ -51,7 +52,7 @@ const qcTasks = computed(
 const sortTasks = (list: BatchTask[]) =>
   [...list].sort((a, b) => {
     if (a.status !== b.status) return a.status === 'ASSIGNED' ? -1 : 1
-    return (b.assignedAt ?? 0) - (a.assignedAt ?? 0)
+    return (Date.parse(b.assignedAt ?? '') || 0) - (Date.parse(a.assignedAt ?? '') || 0)
   })
 
 const sortedFarmerTasks = computed(() => sortTasks(farmerTasks.value))
@@ -59,7 +60,7 @@ const sortedQcTasks = computed(() => sortTasks(qcTasks.value))
 
 const taskGroups = computed(() =>
   [
-    { title: 'Hiện trường', tasks: sortedFarmerTasks.value },
+    { title: 'Canh tác', tasks: sortedFarmerTasks.value },
     { title: 'Kiểm định', tasks: sortedQcTasks.value },
   ].filter((g) => g.tasks.length > 0),
 )
@@ -76,7 +77,7 @@ const showComplete = ref(false)
 const activeTask = ref<BatchTask | null>(null)
 
 const typeLabel = (type: string) => TASK_TYPE_LABELS[type] ?? type
-const formatTime = (value: number | null) => (value ? new Date(value).toLocaleString('vi-VN') : '—')
+const formatTime = (value: string | null) => (value ? new Date(value).toLocaleString('vi-VN') : '—')
 
 const openCreate = () => {
   showCreate.value = true
@@ -172,6 +173,14 @@ defineExpose({ openCreate })
               </BButton>
               <BButton
                 v-else-if="task.status === 'ASSIGNED' && isFarmer"
+                size="sm"
+                variant="primary"
+                @click="openComplete(task)"
+              >
+                Hoàn thành
+              </BButton>
+              <BButton
+                v-if="task.status === 'ASSIGNED' && isQc && QC_TASK_TYPES.includes(task.taskType as TaskType)"
                 size="sm"
                 variant="primary"
                 @click="openComplete(task)"

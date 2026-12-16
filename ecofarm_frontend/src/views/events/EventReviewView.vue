@@ -344,7 +344,7 @@ onMounted(() => store.reset())
     </PageHeader>
 
     <EfFocusStrip
-      lead-label="Sự kiện chờ duyệt (toàn hệ thống)"
+      lead-label="Sự kiện chờ duyệt"
       :lead-value="reviewCount ?? focus.pending"
       :lead-hint="`Trong trang này: ${focus.pending}/${focus.total} đang chờ duyệt.`"
       :tone="focus.pending > 0 ? 'warn' : 'agri'"

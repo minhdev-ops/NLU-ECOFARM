@@ -393,7 +393,6 @@ const modalError = computed(() => formError.value || saveError.value)
   <div>
     <PageHeader
       title="Quản lý giống dưa"
-      subtitle="Mã giống, tên giống, chu kỳ sinh trưởng, ngưỡng độ Brix, khối lượng, thời gian cách ly và số lô."
     >
       <template #actions>
         <BButton variant="primary" aria-label="+ Thêm giống" @click="openCreate">
@@ -403,10 +402,10 @@ const modalError = computed(() => formError.value || saveError.value)
     </PageHeader>
 
     <EfFocusStrip
-      lead-label="Giống dưa đang dùng (toàn hệ thống)"
+      lead-label="Giống dưa đang dùng"
       :lead-value="varietyTotal ?? focus.active"
       :lead-hint="typeof varietyTotal === 'number'
-        ? `Trong trang này: ${focus.inUse}/${focus.total} giống đang có lô canh tác.`
+        ? `Đang có ${focus.inUse}/${focus.total} giống đang có lô canh tác.`
         : `${focus.inUse}/${focus.total} giống đã tải đang có lô canh tác.`"
       tone="agri"
       :items="[

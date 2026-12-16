@@ -4,18 +4,11 @@ import jakarta.annotation.Priority;
 import jakarta.ecofarm_backend.common.constant.FilterOrder;
 import jakarta.ecofarm_backend.common.constant.SecurityConstant;
 import jakarta.ecofarm_backend.common.enums.ErrorCode;
-import jakarta.ecofarm_backend.common.exception.EntityNotFoundException;
 import jakarta.ecofarm_backend.common.exception.JwtInvalidException;
-import jakarta.ecofarm_backend.infrastructure.logging.LoggingFilter;
-import jakarta.ecofarm_backend.infrastructure.persistence.entity.Role;
-import jakarta.ecofarm_backend.infrastructure.persistence.entity.User;
 import jakarta.ecofarm_backend.infrastructure.security.UserSecurityDetailsPrincipal;
 import jakarta.ecofarm_backend.infrastructure.service.JwtService;
-import jakarta.ecofarm_backend.infrastructure.service.UserService;
-import jakarta.ecofarm_backend.infrastructure.service.impl.JwtServiceImpl;
 import jakarta.inject.Inject;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.ws.rs.Priorities;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.container.PreMatching;
@@ -28,8 +21,6 @@ import org.jboss.logging.MDC;
 import java.io.IOException;
 import java.security.Principal;
 import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 @Provider
 @PreMatching
@@ -38,7 +29,6 @@ public class AuthTokenInterceptor implements ContainerRequestFilter {
     private static final Logger log = LogManager.getLogger(AuthTokenInterceptor.class);
 
     @Inject private JwtService jwtService;
-    @Inject private UserService userService;
     @Context private HttpServletRequest request;
 
     private static final List<String> PUBLIC_PATHS = List.of(
@@ -76,23 +66,9 @@ public class AuthTokenInterceptor implements ContainerRequestFilter {
         }
 
         String token = cookie.getValue();
+        UserSecurityDetailsPrincipal details = this.jwtService.parseAccessToken(token)
+                .orElseThrow(() -> new JwtInvalidException(ErrorCode.JWT_INVALID));
 
-        if (!this.jwtService.validateToken(token))
-            throw new JwtInvalidException(ErrorCode.JWT_INVALID);
-
-        if (!this.jwtService.hasTokenType(token, JwtServiceImpl.TYPE_ACCESS))
-            throw new JwtInvalidException(ErrorCode.JWT_INVALID);
-
-        String email = jwtService.getEmailFromJwtToken(token);
-
-        User user = userService.findByEmailAndFetchRoles(email)
-                .orElseThrow(() -> new EntityNotFoundException(ErrorCode.USER_NOT_FOUND));
-
-        Set<String> roles = user.getRoles().stream()
-                .map(role -> role.getRoleName().toString())
-                .collect(Collectors.toSet());
-
-        UserSecurityDetailsPrincipal details = UserSecurityDetailsPrincipal.builder().id(user.getId()).email(user.getEmail()).roles(roles).build();
         SecurityContext old = ctx.getSecurityContext();
 
         ctx.setSecurityContext(new SecurityContext() {
@@ -113,6 +89,6 @@ public class AuthTokenInterceptor implements ContainerRequestFilter {
             }
         });
 
-        MDC.put("email", email);
+        MDC.put("email", details.getEmail());
     }
 }

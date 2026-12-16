@@ -28,7 +28,7 @@ public class TaskResource {
 
     @POST
     @Path("/{id}/complete")
-    @RequireRoles({"FARMER"})
+    @RequireRoles({"FARMER", "QUALITY_CONTROL"})
     public BaseResponse<BatchTaskResponse> completeTask(@PathParam("id") @Positive Long id,
                                                         @Valid CompleteTaskRequest request) {
         return batchTaskFacade.completeTask(id, request);
